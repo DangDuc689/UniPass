@@ -1,0 +1,99 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../features/auth/auth_screen.dart';
+import '../features/auth/auth_service.dart';
+import 'student_shell.dart';
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key, required this.auth, this.configError});
+  final AuthService? auth;
+  final String? configError;
+
+  @override
+  Widget build(BuildContext context) {
+    final service = auth;
+    if (configError != null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(configError!, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      );
+    }
+    if (service == null) return const AuthScreen.login(auth: null);
+
+    return StreamBuilder<AuthState>(
+      stream: service.changes,
+      builder: (context, snapshot) {
+        Future<void> signOut() async {
+          final messenger = ScaffoldMessenger.of(context);
+          messenger.clearSnackBars();
+          try {
+            await service.signOut();
+          } catch (_) {
+            if (messenger.mounted) {
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    service.session == null
+                        ? 'Đã thoát trên thiết bị. Không thể xác nhận đăng xuất với máy chủ.'
+                        : 'Không thể đăng xuất. Vui lòng thử lại.',
+                  ),
+                ),
+              );
+            }
+          }
+        }
+
+        final session = service.session;
+        if (session == null) return AuthScreen.login(auth: service);
+        if (!session.isExpired && !snapshot.hasError) {
+          return CurrentUser(
+            key: ValueKey(session.user.id),
+            id: session.user.id,
+            child: StudentShell(onSignOut: signOut),
+          );
+        }
+        return Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Không thể xác minh phiên. Vui lòng đăng nhập lại.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: signOut,
+                    child: const Text('Đăng xuất'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Available to the signed-in tabs without passing the session or its tokens.
+class CurrentUser extends InheritedWidget {
+  const CurrentUser({super.key, required this.id, required super.child});
+
+  final String id;
+
+  static String? idOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CurrentUser>()?.id;
+
+  @override
+  bool updateShouldNotify(CurrentUser oldWidget) => id != oldWidget.id;
+}

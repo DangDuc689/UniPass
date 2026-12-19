@@ -2,7 +2,7 @@
 
 Ứng dụng Flutter giúp sinh viên đăng bán đồ cũ, tìm đồ và nhắn tin để hẹn xem hàng trực tiếp.
 
-Bản khởi tạo mở thẳng vào giao diện sinh viên. Có thể chuyển qua bốn tab **Khám phá**, **Tin của tôi**, **Tin nhắn** và **Hồ sơ**. Các màn đang hiển thị trạng thái trống. Chưa cần tài khoản hay cấu hình backend để chạy.
+UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Khi đã có phiên hợp lệ, ứng dụng mở bốn tab sinh viên. Nhấn biểu tượng đăng xuất trên thanh tiêu đề để thoát trên thiết bị này. Nhóm chưa chốt phân quyền.
 
 ## Chạy lần đầu
 
@@ -14,12 +14,16 @@ Mở terminal tại thư mục chứa `pubspec.yaml`, khởi động thiết b�
 flutter doctor
 flutter pub get
 flutter devices
-flutter run
+flutter run --dart-define=SUPABASE_URL=https://PROJECT_REF.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 ```
 
-Nếu có nhiều thiết bị, dùng `flutter run -d <device-id>` với mã lấy từ `flutter devices`.
+Thay hai giá trị mẫu bằng Project URL và publishable key của nhóm. Dùng cùng hai tham số khi chạy `flutter build apk`. Nếu có nhiều thiết bị, thêm `-d <device-id>` với mã lấy từ `flutter devices`. Ứng dụng chỉ dùng khóa công khai. Không truyền khóa quản trị hay mật khẩu cơ sở dữ liệu.
 
 ## Phân chia mã nguồn
+
+Các tab trong `StudentShell` lấy ID người dùng bằng `CurrentUser.idOf(context)` từ `lib/app/auth_gate.dart`. Kết quả là `null` ngoài cây widget đã đăng nhập. Khi mở trang bằng Navigator, truyền ID từ tab nếu cần. Không lưu ID cố định giữa các phiên. ID chỉ dùng để nhận diện người dùng, quyền truy cập dữ liệu vẫn do backend kiểm tra.
+
+Trên Windows, dự án tạm tắt Kotlin incremental do lỗi đóng cache khi biên dịch plugin Android. Đây là workaround có thể làm chậm build. Kiểm tra lại sau khi cập nhật công cụ Android.
 
 Xem [phạm vi, kế hoạch 8 issue và kịch bản demo](docs/PROJECT_NOTES.md). Các số dưới đây theo kế hoạch của nhóm.
 
@@ -31,9 +35,9 @@ Xem [phạm vi, kế hoạch 8 issue và kịch bản demo](docs/PROJECT_NOTES.m
 | D | 7–8 · Danh mục và quản trị | `features/categories/`, `features/admin/` |
 
 - `lib/main.dart` khởi động ứng dụng. `lib/app/student_shell.dart` quản lý các tab sinh viên.
-- Thay nội dung từng màn trong `features/`. Tạo `auth/`, `categories/` và `admin/` khi bắt đầu phần tương ứng.
+- Màn hình tài khoản nằm trong `features/auth/`. Tạo `categories/` và `admin/` khi bắt đầu phần tương ứng.
 - B và C dùng chung hàm đọc tin trong `listings/` và mã danh mục do D cung cấp. Các widget dùng chung nằm trong `shared/widgets/`.
-- Nhóm chưa chốt backend. Mã ứng dụng Android và iOS ban đầu là `vn.teamunipass.unipass`.
+- Mã ứng dụng Android và iOS ban đầu là `vn.teamunipass.unipass`.
 
 ## Kiểm tra trước khi gửi PR
 

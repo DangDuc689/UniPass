@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'auth_field.dart';
+import 'auth_service.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen.login({super.key}) : register = false;
-  const AuthScreen.register({super.key}) : register = true;
+  const AuthScreen.login({super.key, required this.auth}) : register = false;
+  const AuthScreen.register({super.key, required this.auth}) : register = true;
 
+  final AuthService? auth;
   final bool register;
 
   @override
@@ -15,15 +17,21 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _form = GlobalKey<FormState>();
   final _password = TextEditingController();
+  final _email = TextEditingController();
+  final _name = TextEditingController();
+  bool _busy = false;
   bool _submitted = false;
 
   @override
   void dispose() {
     _password.dispose();
+    _email.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() => _submitted = true);
     final errors = _form.currentState!.validateGranularly();
@@ -34,23 +42,56 @@ class _AuthScreenState extends State<AuthScreen> {
       });
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Chưa kết nối dịch vụ xác thực.')),
-      );
+    final auth = widget.auth;
+    if (auth == null) {
+      _message('Chưa kết nối dịch vụ xác thực.');
+      return;
+    }
+    setState(() => _busy = true);
+    final email = _email.text.trim();
+    try {
+      if (widget.register) {
+        final signedIn = await auth.signUp(
+          email: email,
+          password: _password.text,
+          displayName: _name.text.trim(),
+        );
+        if (!mounted) return;
+        Navigator.pop(context, signedIn ? null : email);
+      } else {
+        await auth.signIn(email, _password.text);
+      }
+    } catch (error) {
+      if (mounted) _message(authErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  void _switchScreen() {
+  void _message(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _switchScreen() async {
     FocusScope.of(context).unfocus();
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (widget.register) {
       Navigator.pop(context);
     } else {
-      Navigator.push<void>(
+      final email = await Navigator.push<String>(
         context,
-        MaterialPageRoute(builder: (_) => const AuthScreen.register()),
+        MaterialPageRoute(
+          builder: (_) => AuthScreen.register(auth: widget.auth),
+        ),
       );
+      if (mounted && email != null) {
+        _email.text = email;
+        _password.clear();
+        setState(() => _submitted = false);
+        _message('Kiểm tra hộp thư nếu cần xác nhận email, sau đó đăng nhập.');
+      }
     }
   }
 
@@ -69,37 +110,48 @@ class _AuthScreenState extends State<AuthScreen> {
                 backgroundColor: Colors.white,
                 surfaceTintColor: Colors.transparent,
                 toolbarHeight: 64,
-                leading: const BackButton(color: ink),
+                leading: BackButton(
+                  color: ink,
+                  onPressed: _busy ? () {} : _switchScreen,
+                ),
                 centerTitle: true,
                 title: const _Brand(register: true),
               )
             : null,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Align(
-                    alignment: register
-                        ? Alignment.topCenter
-                        : Alignment.center,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 448),
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        register ? 8 : 32,
-                        16,
-                        register ? 32 : 24,
+        body: PopScope(
+          canPop: !_busy,
+          child: AbsorbPointer(
+            absorbing: _busy,
+            child: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
                       ),
-                      child: _content(register),
+                      child: Align(
+                        alignment: register
+                            ? Alignment.topCenter
+                            : Alignment.center,
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 448),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            register ? 8 : 32,
+                            16,
+                            register ? 32 : 24,
+                          ),
+                          child: _content(register),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -144,6 +196,7 @@ class _AuthScreenState extends State<AuthScreen> {
           if (register)
             AuthField(
               label: 'Tên hiển thị',
+              controller: _name,
               hint: 'Nguyễn Văn A',
               register: true,
               validator: (value) =>
@@ -151,6 +204,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           AuthField(
             label: 'Email',
+            controller: _email,
             hint: register ? 'email@example.com' : 'ban@example.com',
             register: register,
             email: true,
@@ -197,11 +251,16 @@ class _AuthScreenState extends State<AuthScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: _submit,
-            child: Text(
-              register ? 'Tạo tài khoản' : 'Đăng nhập',
-              style: labelStyle.copyWith(color: Colors.white),
-            ),
+            onPressed: _busy ? null : _submit,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    register ? 'Tạo tài khoản' : 'Đăng nhập',
+                    style: labelStyle.copyWith(color: Colors.white),
+                  ),
           ),
           const SizedBox(height: 10),
           Wrap(
