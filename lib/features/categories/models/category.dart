@@ -13,7 +13,7 @@ class Category {
   static String? validateId(String? value) {
     if (value == null ||
         !RegExp(r'^[a-z0-9][a-z0-9_-]{0,39}$').hasMatch(value.trim())) {
-      return 'Mã gồm 1–40 ký tự a–z, 0–9, dấu gạch dưới hoặc gạch ngang.';
+      return 'Bắt đầu bằng a–z hoặc 0–9. Tối đa 40 ký tự, có thể dùng _ và -.';
     }
     return null;
   }

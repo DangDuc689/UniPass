@@ -73,6 +73,27 @@ void main() {
 
     tearDown(() => server.close(force: true));
 
+    test('Máy chủ từ chối đổi mã kể cả khi Admin gửi PUT trực tiếp', () async {
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final request = await client.putUrl(
+        Uri.parse('${admin.endpoint}/textbooks'),
+      );
+      request.headers.set('Authorization', 'Bearer ${admin.token}');
+      request.add(
+        utf8.encode(
+          jsonEncode({'id': 'new', 'label': 'Tên mới', 'isHidden': true}),
+        ),
+      );
+      final response = await request.close();
+      await response.drain<void>();
+      expect(response.statusCode, HttpStatus.badRequest);
+      final first = (await admin.getAllCategories()).first;
+      expect(first.id, 'textbooks');
+      expect(first.label, 'Giáo trình');
+      expect(first.isHidden, isFalse);
+    });
+
     test(
       'Đăng tin và lọc dùng cùng mã, đổi tên giữ liên kết, ẩn rồi hiện lại',
       () async {
@@ -112,8 +133,9 @@ void main() {
               ? student.endpoint
               : Uri.parse('${student.endpoint}/textbooks');
           final request = await client.openUrl(method, uri);
-          if (method != 'DELETE')
+          if (method != 'DELETE') {
             request.headers.set('Authorization', 'Bearer student');
+          }
           request.add(
             utf8.encode(
               jsonEncode({
