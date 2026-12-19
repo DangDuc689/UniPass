@@ -2,7 +2,7 @@
 
 Ứng dụng Flutter giúp sinh viên đăng bán đồ cũ, tìm đồ và nhắn tin để hẹn xem hàng trực tiếp.
 
-Bản khởi tạo mở thẳng vào giao diện sinh viên. Có thể chuyển qua bốn tab **Khám phá**, **Tin của tôi**, **Tin nhắn** và **Hồ sơ**. Các màn đang hiển thị trạng thái trống. Chưa cần tài khoản hay cấu hình backend để chạy.
+Ứng dụng mở thẳng vào tab **Khám phá** với bốn tin bán mẫu và ảnh có sẵn trong ứng dụng. Ba tab **Tin của tôi**, **Tin nhắn** và **Hồ sơ** vẫn hiển thị trạng thái trống. Chưa cần tài khoản hay cấu hình backend để chạy.
 
 ## Chạy lần đầu
 
