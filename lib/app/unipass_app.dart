@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'student_shell.dart';
+import '../features/auth/auth_screen.dart';
 
 class UniPassApp extends StatelessWidget {
   const UniPassApp({super.key});
@@ -13,7 +13,7 @@ class UniPassApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF006B58)),
       ),
-      home: const StudentShell(),
+      home: const AuthScreen.login(),
     );
   }
 }
