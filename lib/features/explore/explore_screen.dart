@@ -3,14 +3,32 @@ import 'package:material_ui/material_ui.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'listing_card.dart';
 
-class ExploreScreen extends StatelessWidget {
+class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key, this.listings = _sampleListings});
 
   final List<ListingCard> listings;
 
   @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _updateSearch(String text) {
+    setState(() => _query = _searchKey(text));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (listings.isEmpty) {
+    if (widget.listings.isEmpty) {
       return const EmptyState(
         icon: Icons.storefront_outlined,
         title: 'Chưa có tin bán',
@@ -18,39 +36,106 @@ class ExploreScreen extends StatelessWidget {
       );
     }
 
+    final results = _query.isEmpty
+        ? widget.listings
+        : widget.listings
+              .where((listing) => _searchKey(listing.title).contains(_query))
+              .toList();
     final theme = Theme.of(context);
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Text(
-          'Đang bán',
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        _buildSearchField(),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 12.0;
-            final width = constraints.maxWidth;
-            final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-            final cardWidth = width < 280 || largeText
-                ? width
-                : (width - gap) / 2;
-            return Wrap(
-              spacing: gap,
-              runSpacing: 16,
-              children: [
-                for (final listing in listings)
-                  SizedBox(width: cardWidth, child: listing),
-              ],
-            );
-          },
-        ),
+        if (results.isEmpty)
+          const EmptyState(
+            icon: Icons.search_off,
+            title: 'Không tìm thấy tin',
+            description: 'Hãy thử từ khóa khác.',
+          )
+        else ...[
+          Text(
+            _query.isEmpty ? 'Đang bán' : '${results.length} kết quả',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 12.0;
+              final width = constraints.maxWidth;
+              final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+              final cardWidth = width < 280 || largeText
+                  ? width
+                  : (width - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 16,
+                children: [
+                  for (final listing in results)
+                    SizedBox(width: cardWidth, child: listing),
+                ],
+              );
+            },
+          ),
+        ],
       ],
     );
   }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      onChanged: _updateSearch,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Tìm đồ bạn cần',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: _searchController.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Xóa từ khóa',
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () {
+                  _searchController.clear();
+                  _updateSearch('');
+                },
+              ),
+        filled: true,
+        fillColor: const Color(0xFFDCF9F1),
+        isDense: true,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    );
+  }
+}
+
+// Hỗ trợ cả chữ có dấu sẵn và dấu kết hợp do bàn phím nhập riêng.
+final _searchReplacements = {
+  RegExp('[àáảãạăằắẳẵặâầấẩẫậ]'): 'a',
+  RegExp('[èéẻẽẹêềếểễệ]'): 'e',
+  RegExp('[ìíỉĩị]'): 'i',
+  RegExp('[òóỏõọôồốổỗộơờớởỡợ]'): 'o',
+  RegExp('[ùúủũụưừứửữự]'): 'u',
+  RegExp('[ỳýỷỹỵ]'): 'y',
+  RegExp('đ'): 'd',
+  RegExp(r'[\u0300\u0301\u0302\u0303\u0306\u0309\u031B\u0323]'): '',
+  RegExp(r'\s+'): ' ',
+};
+
+String _searchKey(String text) {
+  var key = text.toLowerCase();
+  for (final entry in _searchReplacements.entries) {
+    key = key.replaceAll(entry.key, entry.value);
+  }
+  return key.trim();
 }
 
 // Mẫu theo màn 01, dùng đến khi ghép dữ liệu tin công khai từ issue #3.
