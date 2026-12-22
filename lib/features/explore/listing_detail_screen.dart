@@ -1,0 +1,559 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'data/explore_repository.dart';
+import 'logic/explore_formatters.dart';
+import 'models/explore_models.dart';
+import 'widgets/explore_image.dart';
+
+/// Callback bàn giao mã tin và mã người bán sang màn Trò chuyện (Issue #6).
+typedef ExploreChatLauncher = void Function(
+  BuildContext context,
+  ExploreChatTarget target,
+);
+
+const _brandPrimary = Color(0xFF006B58);
+const _mintBadgeFill = Color(0xFFDCF9F1);
+
+/// Màn hình Chi tiết tin bán theo thiết kế màn 04.
+///
+/// Tự kiểm tra lại trạng thái mới nhất của tin qua [repository.getListingById]
+/// để báo phù hợp nếu tin đã bán, đang giữ chỗ, đã gỡ hoặc bị ẩn do kiểm duyệt.
+class ListingDetailScreen extends StatefulWidget {
+  const ListingDetailScreen({
+    super.key,
+    required this.listingId,
+    required this.repository,
+    this.initialListing,
+    this.categories = const [],
+    this.onOpenChat,
+    this.nowProvider,
+  });
+
+  final String listingId;
+  final ExploreRepository repository;
+  final ExploreListing? initialListing;
+  final List<ExploreCategory> categories;
+  final ExploreChatLauncher? onOpenChat;
+  final DateTime Function()? nowProvider;
+
+  @override
+  State<ListingDetailScreen> createState() => _ListingDetailScreenState();
+}
+
+class _ListingDetailScreenState extends State<ListingDetailScreen> {
+  final _pageController = PageController();
+
+  ExploreListing? _listing;
+  List<ExploreCategory> _categories = const [];
+  bool _isLoading = false;
+  bool _hasResolvedOnce = false;
+  String? _errorMessage;
+  int _currentImageIndex = 0;
+  int _requestSequence = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _listing = widget.initialListing;
+    _categories = widget.categories;
+    _hasResolvedOnce = widget.initialListing != null;
+    _loadLatestDetail();
+  }
+
+  @override
+  void didUpdateWidget(covariant ListingDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.listingId != widget.listingId ||
+        oldWidget.repository != widget.repository) {
+      _listing = widget.initialListing;
+      _categories = widget.categories;
+      _hasResolvedOnce = widget.initialListing != null;
+      _errorMessage = null;
+      _currentImageIndex = 0;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _loadLatestDetail();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadLatestDetail() async {
+    final requestId = ++_requestSequence;
+    final showBlockingLoader = !_hasResolvedOnce;
+    if (showBlockingLoader) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+
+    try {
+      final latestListing = await widget.repository.getListingById(
+        widget.listingId,
+      );
+      var latestCategories = _categories;
+      if (latestCategories.isEmpty) {
+        latestCategories = await widget.repository.getActiveCategories();
+      }
+      if (!mounted || requestId != _requestSequence) return;
+      setState(() {
+        _listing = latestListing;
+        _categories = latestCategories;
+        _isLoading = false;
+        _hasResolvedOnce = true;
+        _errorMessage = null;
+        if (_listing != null &&
+            _currentImageIndex >= _listing!.imageUrls.length) {
+          _currentImageIndex = 0;
+        }
+      });
+    } catch (_) {
+      if (!mounted || requestId != _requestSequence) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Không thể tải thông tin bài đăng. Vui lòng thử lại.';
+      });
+    }
+  }
+
+  void _handleOpenChat(ExploreListing listing) {
+    final target = ExploreChatTarget(
+      listingId: listing.id,
+      sellerId: listing.sellerId,
+      listingTitle: listing.title,
+      listingPrice: listing.price,
+      sellerName: listing.sellerName,
+      sellerSchool: listing.sellerSchool,
+    );
+
+    if (widget.onOpenChat != null) {
+      widget.onOpenChat!(context, target);
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã sẵn sàng nhắn tin cho ${listing.sellerName} về "${listing.title}" '
+            '(chờ nối màn trò chuyện ở Issue #6).',
+          ),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading && _listing == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chi tiết tin')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_errorMessage != null && _listing == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chi tiết tin')),
+        body: _UnavailableListingState(
+          icon: Icons.error_outline,
+          title: 'Không thể tải bài đăng',
+          description: _errorMessage!,
+          primaryActionLabel: 'Thử lại',
+          onPrimaryAction: _loadLatestDetail,
+          secondaryActionLabel: 'Quay lại danh sách',
+          onSecondaryAction: () => Navigator.of(context).maybePop(),
+        ),
+      );
+    }
+
+    final listing = _listing;
+    if (listing == null || !listing.isPubliclyActive) {
+      final info = _unavailableInfo(listing);
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chi tiết tin')),
+        body: _UnavailableListingState(
+          icon: info.icon,
+          title: info.title,
+          description: info.description,
+          primaryActionLabel: 'Quay lại danh sách',
+          onPrimaryAction: () => Navigator.of(context).maybePop(),
+        ),
+      );
+    }
+
+    return _buildPublicDetail(context, listing);
+  }
+
+  Widget _buildPublicDetail(BuildContext context, ExploreListing listing) {
+    final theme = Theme.of(context);
+    final now = widget.nowProvider?.call();
+    final images = listing.imageUrls.isEmpty
+        ? const <String?>[null]
+        : listing.imageUrls;
+    final categoryName = resolveCategoryLabel(listing.categoryId, _categories);
+    final relativeTime = formatRelativeTime(
+      listing.createdAt,
+      now: now,
+      withSuffix: true,
+    );
+    final sellerInitial = listing.sellerName.trim().isEmpty
+        ? 'U'
+        : listing.sellerName.trim()[0].toUpperCase();
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: _buildGalleryHeader(context, images)),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+            sliver: SliverList.list(
+              children: [
+                Text(
+                  listing.title,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF14201E),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  formatVnd(listing.price),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: _brandPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _mintBadgeFill,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        listing.saleStatus.label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: _brandPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFD5DFDC)),
+                      ),
+                      child: Text(
+                        listing.condition.label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: const Color(0xFF22302D),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$categoryName • $relativeTime',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                const Divider(height: 1, color: Color(0xFFE7EEEC)),
+                const SizedBox(height: 16),
+                Text(
+                  'Mô tả',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  listing.description.trim().isEmpty
+                      ? 'Người bán chưa bổ sung mô tả chi tiết.'
+                      : listing.description,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    height: 1.5,
+                    color: const Color(0xFF33413E),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Divider(height: 1, color: Color(0xFFE7EEEC)),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: _mintBadgeFill,
+                      child: Text(
+                        sellerInitial,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: _brandPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            listing.sellerName,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (listing.sellerSchool != null &&
+                              listing.sellerSchool!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              listing.sellerSchool!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xFFE7EEEC))),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: FilledButton.icon(
+            key: const Key('detail_message_button'),
+            onPressed: () => _handleOpenChat(listing),
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: const Text(
+              'Nhắn tin',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: _brandPrimary,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGalleryHeader(BuildContext context, List<String?> images) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final galleryHeight = (screenHeight * 0.38).clamp(220.0, 340.0);
+
+    return SizedBox(
+      height: galleryHeight,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: images.length,
+            onPageChanged: (index) =>
+                setState(() => _currentImageIndex = index),
+            itemBuilder: (context, index) {
+              return ExploreImage(imageUrl: images[index]);
+            },
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  child: IconButton(
+                    tooltip: 'Quay lại',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                '${_currentImageIndex + 1} / ${images.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  ({IconData icon, String title, String description}) _unavailableInfo(
+    ExploreListing? listing,
+  ) {
+    if (listing == null || listing.saleStatus == ExploreSaleStatus.removed) {
+      return (
+        icon: Icons.remove_shopping_cart_outlined,
+        title: 'Tin này không còn hiển thị',
+        description:
+            'Bài đăng đã bị người bán gỡ hoặc không còn tồn tại trên hệ thống.',
+      );
+    }
+
+    // Ưu tiên kiểm tra cờ kiểm duyệt độc lập với trạng thái bán.
+    if (listing.isHiddenByAdmin) {
+      return (
+        icon: Icons.visibility_off_outlined,
+        title: 'Tin đã bị ẩn do kiểm duyệt',
+        description:
+            'Bài đăng này hiện không còn công khai vì đã bị quản trị viên ẩn.',
+      );
+    }
+
+    if (listing.saleStatus == ExploreSaleStatus.sold) {
+      return (
+        icon: Icons.check_circle_outline,
+        title: 'Món đồ này đã được bán',
+        description: 'Người bán đã chuyển tin sang trạng thái Đã bán nên tin không còn hiển thị công khai.',
+      );
+    }
+
+    return (
+      icon: Icons.bookmark_border,
+      title: 'Món đồ này đang được giữ chỗ',
+      description: 'Người bán đã đánh dấu Đã giữ chỗ cho người mua khác nên tin tạm ẩn khỏi danh sách đang bán.',
+    );
+  }
+}
+
+class _UnavailableListingState extends StatelessWidget {
+  const _UnavailableListingState({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.primaryActionLabel,
+    required this.onPrimaryAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final String primaryActionLabel;
+  final VoidCallback onPrimaryAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 40,
+                backgroundColor: colors.primaryContainer,
+                child: Icon(icon, size: 36, color: colors.onPrimaryContainer),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: onPrimaryAction,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _brandPrimary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(primaryActionLabel),
+              ),
+              if (secondaryActionLabel != null &&
+                  onSecondaryAction != null) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: onSecondaryAction,
+                  child: Text(secondaryActionLabel!),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
