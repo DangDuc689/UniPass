@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/auth_screen.dart';
 import '../features/auth/auth_service.dart';
+import 'profile_gate.dart';
 import 'student_shell.dart';
 
 class AuthGate extends StatelessWidget {
@@ -53,10 +54,16 @@ class AuthGate extends StatelessWidget {
         final session = service.session;
         if (session == null) return AuthScreen.login(auth: service);
         if (!session.isExpired && !snapshot.hasError) {
-          return CurrentUser(
-            key: ValueKey(session.user.id),
-            id: session.user.id,
-            child: StudentShell(onSignOut: signOut),
+          return ProfileGate(
+            key: ObjectKey(session),
+            auth: service,
+            session: session,
+            onSignOut: signOut,
+            student: CurrentUser(
+              key: ValueKey(session.user.id),
+              id: session.user.id,
+              child: StudentShell(onSignOut: signOut),
+            ),
           );
         }
         return Scaffold(

@@ -11,6 +11,16 @@ class AuthService {
   Session? get session => _auth.currentSession;
   Stream<AuthState> get changes => _auth.onAuthStateChange;
 
+  Future<Map<String, dynamic>?> readAccess(String userId) async {
+    // Chỉ tin hai cột do database quản lý. Metadata đăng ký do client tự nhập.
+    return Supabase.instance.client
+        .from('profiles')
+        .select('role, is_locked')
+        .eq('id', userId)
+        .maybeSingle()
+        .timeout(const Duration(seconds: 12));
+  }
+
   Future<void> signIn(String email, String password) async {
     await _auth.signInWithPassword(email: email, password: password);
   }

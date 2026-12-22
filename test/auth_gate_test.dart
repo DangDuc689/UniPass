@@ -37,6 +37,18 @@ class _TestAuth implements AuthService {
   @override
   Session? session;
 
+  Map<String, dynamic>? profile = {'role': 'student', 'is_locked': false};
+  Completer<Map<String, dynamic>?>? pendingProfile;
+  int reads = 0;
+
+  @override
+  Future<Map<String, dynamic>?> readAccess(String userId) async {
+    expect(userId, session!.user.id);
+    reads++;
+    if (pendingProfile != null) return pendingProfile!.future;
+    return profile;
+  }
+
   @override
   Stream<AuthState> get changes => events.stream;
 
@@ -80,6 +92,117 @@ void main() {
   late _TestAuth auth;
   setUp(() => auth = _TestAuth());
   tearDown(() => auth.events.close());
+
+  Future<void> openSession(WidgetTester tester) async {
+    await auth.signIn('an@example.com', 'testing');
+    await tester.pumpWidget(UniPassApp(auth: auth));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Admin chỉ thấy màn tạm và có thể đăng xuất', (tester) async {
+    auth.profile = {'role': 'admin', 'is_locked': false};
+    await openSession(tester);
+    expect(find.text('Quản trị viên'), findsOneWidget);
+    expect(find.byType(StudentShell), findsNothing);
+    await tester.tap(find.text('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+  });
+
+  testWidgets(
+    'Từ chối hồ sơ thiếu, vai trò lạ, thiếu trạng thái và admin bị khóa',
+    (tester) async {
+      auth.profile = null;
+      await openSession(tester);
+      expect(find.textContaining('Không tìm thấy hồ sơ'), findsOneWidget);
+      for (final row in [
+        {'role': 'staff', 'is_locked': false},
+        {'role': 'student'},
+        {'role': 'admin', 'is_locked': true},
+      ]) {
+        auth.profile = row;
+        await tester.tap(find.text('Thử lại'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StudentShell), findsNothing);
+        expect(find.text('Quản trị viên'), findsNothing);
+        expect(find.text('Thử lại'), findsOneWidget);
+      }
+      expect(find.textContaining('bị khóa'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Foreground phải kiểm tra lại, mất mạng không dùng quyền cũ', (
+    tester,
+  ) async {
+    await openSession(tester);
+    expect(find.byType(StudentShell), findsOneWidget);
+    auth.pendingProfile = Completer();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(auth.reads, 2);
+    expect(find.byType(StudentShell), findsNothing);
+    auth.pendingProfile!.completeError(TimeoutException('offline'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể kiểm tra quyền'), findsOneWidget);
+    auth.pendingProfile = null;
+    auth.profile = {'role': 'student', 'is_locked': true};
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('bị khóa'), findsOneWidget);
+    expect(find.byType(StudentShell), findsNothing);
+  });
+
+  testWidgets('Quay lại app bỏ quyền cũ và bỏ qua truy vấn đến muộn', (
+    tester,
+  ) async {
+    await openSession(tester);
+    expect(find.byType(StudentShell), findsOneWidget);
+
+    Future<void> resume() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    auth.profile = {'role': 'admin', 'is_locked': false};
+    await resume();
+    expect(find.text('Quản trị viên'), findsOneWidget);
+    expect(find.byType(StudentShell), findsNothing);
+
+    final slow = Completer<Map<String, dynamic>?>();
+    auth.pendingProfile = slow;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('Quản trị viên'), findsNothing);
+    auth.pendingProfile = null;
+    auth.profile = {'role': 'admin', 'is_locked': true};
+    await resume();
+    slow.complete({'role': 'admin', 'is_locked': false});
+    await tester.pumpAndSettle();
+    expect(find.textContaining('bị khóa'), findsOneWidget);
+    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.byType(StudentShell), findsNothing);
+  });
+
+  testWidgets('Phản hồi admin đến sau đăng xuất không mở lại phiên', (
+    tester,
+  ) async {
+    auth.pendingProfile = Completer();
+    await auth.signIn('an@example.com', 'test');
+    await tester.pumpWidget(UniPassApp(auth: auth));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await auth.signOut();
+    await tester.pumpAndSettle();
+    auth.pendingProfile!.complete({'role': 'admin', 'is_locked': false});
+    await tester.pumpAndSettle();
+    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+  });
 
   test('Email trùng được xử lý như đăng ký chưa có phiên', () async {
     for (final code in ['email_exists', 'user_already_exists']) {
