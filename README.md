@@ -2,7 +2,7 @@
 
 Ứng dụng Flutter giúp sinh viên đăng bán đồ cũ, tìm đồ và nhắn tin để hẹn xem hàng trực tiếp.
 
-UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Khi đã có phiên hợp lệ, ứng dụng mở bốn tab sinh viên. Nhấn biểu tượng đăng xuất trên thanh tiêu đề để thoát trên thiết bị này. Nhóm chưa chốt phân quyền.
+UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Khi có phiên, ứng dụng kiểm tra trạng thái khóa và vai trò trên hồ sơ. Sinh viên có bốn tab, Admin có màn tạm chờ tích hợp quản trị. Tab Hồ sơ cho phép đổi tên, trường, ảnh đại diện và đăng xuất trên thiết bị này. Xem [chuẩn bị Supabase và kịch bản demo](docs/DEMO.md).
 
 ## Chạy lần đầu
 

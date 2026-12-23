@@ -62,7 +62,7 @@ class AuthGate extends StatelessWidget {
             student: CurrentUser(
               key: ValueKey(session.user.id),
               id: session.user.id,
-              child: StudentShell(onSignOut: signOut),
+              child: StudentShell(onSignOut: signOut, userId: session.user.id),
             ),
           );
         }

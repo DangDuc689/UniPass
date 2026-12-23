@@ -4,9 +4,11 @@ import '../features/chat/inbox_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/listings/my_listings_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/profile/profile_service.dart';
 
 class StudentShell extends StatefulWidget {
-  const StudentShell({super.key, this.onSignOut});
+  const StudentShell({super.key, this.onSignOut, this.userId});
+  final String? userId;
 
   final VoidCallback? onSignOut;
 
@@ -16,67 +18,87 @@ class StudentShell extends StatefulWidget {
 
 class _StudentShellState extends State<StudentShell> {
   int _selectedIndex = 0;
+  bool _editing = false;
+  void _select(int index) => setState(() => _selectedIndex = index);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        actions: [
-          if (widget.onSignOut != null)
-            IconButton(
-              tooltip: 'Đăng xuất',
-              icon: const Icon(Icons.logout),
-              onPressed: widget.onSignOut,
+      backgroundColor: _selectedIndex == 3 ? Colors.white : null,
+      appBar: _selectedIndex == 3
+          ? null
+          : AppBar(
+              actions: [
+                if (widget.onSignOut != null)
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    icon: const Icon(Icons.logout),
+                    onPressed: widget.onSignOut,
+                  ),
+              ],
+              centerTitle: false,
+              title: Text(
+                'UniPass',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-        ],
-        centerTitle: false,
-        title: Text(
-          'UniPass',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
       body: SafeArea(
         child: IndexedStack(
           index: _selectedIndex,
-          children: const [
-            ExploreScreen(),
-            MyListingsScreen(),
-            InboxScreen(),
-            ProfileScreen(),
+          children: [
+            const ExploreScreen(),
+            const MyListingsScreen(),
+            const InboxScreen(),
+            if (_selectedIndex == 3)
+              ProfileScreen(
+                service: widget.userId == null
+                    ? null
+                    : ProfileService(widget.userId!),
+                onTab: _select,
+                onSignOut: widget.onSignOut,
+                onEditing: (value) => setState(() => _editing = value),
+              )
+            else
+              const SizedBox.shrink(),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'Khám phá',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.sell_outlined),
-            selectedIcon: Icon(Icons.sell),
-            label: 'Tin của tôi',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'Tin nhắn',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Hồ sơ',
-          ),
-        ],
-      ),
+      bottomNavigationBar: _editing
+          ? null
+          : NavigationBar(
+              backgroundColor: _selectedIndex == 3 ? Colors.white : null,
+              indicatorColor: _selectedIndex == 3
+                  ? const Color(0xff9ef3da)
+                  : null,
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _select,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.storefront_outlined),
+                  selectedIcon: Icon(Icons.storefront),
+                  label: 'Khám phá',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.sell_outlined),
+                  selectedIcon: Icon(Icons.sell),
+                  label: 'Tin của tôi',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  selectedIcon: Icon(Icons.chat_bubble),
+                  label: 'Tin nhắn',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Hồ sơ',
+                ),
+              ],
+            ),
     );
   }
 }
