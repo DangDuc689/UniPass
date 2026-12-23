@@ -6,7 +6,9 @@ import '../features/listings/my_listings_screen.dart';
 import '../features/profile/profile_screen.dart';
 
 class StudentShell extends StatefulWidget {
-  const StudentShell({super.key});
+  const StudentShell({super.key, this.onSignOut});
+
+  final VoidCallback? onSignOut;
 
   @override
   State<StudentShell> createState() => _StudentShellState();
@@ -20,6 +22,14 @@ class _StudentShellState extends State<StudentShell> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (widget.onSignOut != null)
+            IconButton(
+              tooltip: 'Đăng xuất',
+              icon: const Icon(Icons.logout),
+              onPressed: widget.onSignOut,
+            ),
+        ],
         centerTitle: false,
         title: Text(
           'UniPass',
