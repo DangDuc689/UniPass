@@ -1,15 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../features/admin/admin_screen.dart';
+import '../features/admin/data/admin_repository.dart';
+import '../features/admin/data/supabase_admin_repository.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/auth/auth_service.dart';
 import 'profile_gate.dart';
 import 'student_shell.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, required this.auth, this.configError});
+  const AuthGate({
+    super.key,
+    required this.auth,
+    this.configError,
+    this.adminRepository,
+  });
   final AuthService? auth;
   final String? configError;
+  final AdminRepository? adminRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +68,12 @@ class AuthGate extends StatelessWidget {
             auth: service,
             session: session,
             onSignOut: signOut,
+            adminBuilder: (_) => AdminScreen(
+              repository:
+                  adminRepository ??
+                  SupabaseAdminRepository(Supabase.instance.client),
+              onSignOut: signOut,
+            ),
             student: CurrentUser(
               key: ValueKey(session.user.id),
               id: session.user.id,
