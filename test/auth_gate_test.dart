@@ -7,6 +7,9 @@ import 'package:unipass/app/auth_gate.dart';
 import 'package:unipass/app/student_shell.dart';
 import 'package:unipass/app/unipass_app.dart';
 import 'package:unipass/features/auth/auth_service.dart';
+import 'package:unipass/features/admin/admin_screen.dart';
+
+import '../tool/admin_demo.dart';
 
 class _DuplicateEmailClient extends Fake implements GoTrueClient {
   _DuplicateEmailClient(this.code);
@@ -95,16 +98,51 @@ void main() {
 
   Future<void> openSession(WidgetTester tester) async {
     await auth.signIn('an@example.com', 'testing');
-    await tester.pumpWidget(UniPassApp(auth: auth));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthGate(auth: auth, adminRepository: DemoAdminRepository()),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Admin chỉ thấy màn tạm và có thể đăng xuất', (tester) async {
+  void pauseApp(WidgetTester tester) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  }
+
+  void resumeApp(WidgetTester tester) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
+
+  testWidgets('Mất quyền khi đang xác nhận ẩn tin thì đóng cả hộp thoại', (
+    tester,
+  ) async {
     auth.profile = {'role': 'admin', 'is_locked': false};
     await openSession(tester);
-    expect(find.text('Quản trị viên'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('action-ticket')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ẩn tin đăng?'), findsOneWidget);
+    auth.profile = {'role': 'admin', 'is_locked': true};
+    pauseApp(tester);
+    await tester.pump();
+    resumeApp(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminScreen), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('bị khóa'), findsOneWidget);
+  });
+  testWidgets('Admin vào đúng màn quản trị và có thể đăng xuất', (
+    tester,
+  ) async {
+    auth.profile = {'role': 'admin', 'is_locked': false};
+    await openSession(tester);
+    expect(find.byType(AdminScreen), findsOneWidget);
     expect(find.byType(StudentShell), findsNothing);
-    await tester.tap(find.text('Đăng xuất'));
+    await tester.tap(find.byTooltip('Đăng xuất'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(2));
   });
@@ -124,7 +162,7 @@ void main() {
         await tester.tap(find.text('Thử lại'));
         await tester.pumpAndSettle();
         expect(find.byType(StudentShell), findsNothing);
-        expect(find.text('Quản trị viên'), findsNothing);
+        expect(find.byType(AdminScreen), findsNothing);
         expect(find.text('Thử lại'), findsOneWidget);
       }
       expect(find.textContaining('bị khóa'), findsOneWidget);
@@ -137,8 +175,8 @@ void main() {
     await openSession(tester);
     expect(find.byType(StudentShell), findsOneWidget);
     auth.pendingProfile = Completer();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    pauseApp(tester);
+    resumeApp(tester);
     await tester.pump();
     expect(auth.reads, 2);
     expect(find.byType(StudentShell), findsNothing);
@@ -160,31 +198,31 @@ void main() {
     expect(find.byType(StudentShell), findsOneWidget);
 
     Future<void> resume() async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      pauseApp(tester);
       await tester.pump();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      resumeApp(tester);
       await tester.pumpAndSettle();
     }
 
     auth.profile = {'role': 'admin', 'is_locked': false};
     await resume();
-    expect(find.text('Quản trị viên'), findsOneWidget);
+    expect(find.byType(AdminScreen), findsOneWidget);
     expect(find.byType(StudentShell), findsNothing);
 
     final slow = Completer<Map<String, dynamic>?>();
     auth.pendingProfile = slow;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    pauseApp(tester);
     await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    resumeApp(tester);
     await tester.pump();
-    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.byType(AdminScreen), findsNothing);
     auth.pendingProfile = null;
     auth.profile = {'role': 'admin', 'is_locked': true};
     await resume();
     slow.complete({'role': 'admin', 'is_locked': false});
     await tester.pumpAndSettle();
     expect(find.textContaining('bị khóa'), findsOneWidget);
-    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.byType(AdminScreen), findsNothing);
     expect(find.byType(StudentShell), findsNothing);
   });
 
@@ -200,7 +238,7 @@ void main() {
     await tester.pumpAndSettle();
     auth.pendingProfile!.complete({'role': 'admin', 'is_locked': false});
     await tester.pumpAndSettle();
-    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.byType(AdminScreen), findsNothing);
     expect(find.byType(TextFormField), findsNWidgets(2));
   });
 
