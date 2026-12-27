@@ -19,6 +19,21 @@ flutter run --dart-define=SUPABASE_URL=https://PROJECT_REF.supabase.co --dart-de
 
 Thay hai giá trị mẫu bằng Project URL và publishable key của nhóm. Dùng cùng hai tham số khi chạy `flutter build apk`. Nếu có nhiều thiết bị, thêm `-d <device-id>` với mã lấy từ `flutter devices`. Ứng dụng chỉ dùng khóa công khai. Không truyền khóa quản trị hay mật khẩu cơ sở dữ liệu.
 
+### Trang xác nhận email đăng ký
+
+Trang của nhóm ở `https://unipass-confirm.pages.dev/`. Khi triển khai, sao chép `email-confirmation/` ra ngoài Git. Trong bản sao, thay `SUPABASE_PUBLISHABLE_KEY_AT_BUILD` ở `confirmation.js` bằng publishable key công khai của dự án UniPass. Chỉ tải bản sao này lên Cloudflare Pages. Không dùng khóa quản trị.
+
+Sau khi sao lưu và được nhóm duyệt, đặt Site URL và bổ sung Redirect URL chính xác như trên trong Supabase Auth. Giữ các URL khác. Dùng mẫu `supabase/templates/confirm-signup.html` cho Confirm signup. Thêm `--dart-define=EMAIL_CONFIRMATION_URL=https://unipass-confirm.pages.dev/` khi chạy hoặc build Flutter.
+
+Thư mới truyền `{{ .ConfirmationURL }}` sau dấu #. Trang xóa tham số khỏi thanh địa chỉ và gọi API verify của Supabase cho đăng ký. Chỉ hiện thành công khi API trả về người dùng có email đã xác nhận. Trang không lưu phiên. Thư cũ chỉ trả mã PKCE sẽ hiện hướng dẫn đăng nhập. Quyền trong ứng dụng vẫn do Auth và RLS kiểm soát.
+
+**Kiểm tra sau khi triển khai**
+
+1. Đặt tiêu đề Confirm signup là “Xác nhận đăng ký tài khoản UniPass.” và giữ nguyên biến trong mẫu. Kiểm tra Site URL và Redirect URLs riêng trên Dashboard vì ứng dụng có thể truyền địa chỉ đích khi đăng ký.
+2. Mở trang trực tiếp và thử thêm `?code=demo`. Cả hai trường hợp đều không được báo thành công.
+3. Đăng ký hai tài khoản thử riêng cho điện thoại và máy tính. Kiểm tra cả **Thư rác (Spam)**. Email mới và email trùng nhận cùng hướng dẫn để tránh tiết lộ tài khoản đã đăng ký.
+4. Trước xác nhận, đăng nhập phải bị chặn. Mở liên kết mới nhất của từng tài khoản trên đúng thiết bị rồi đăng nhập lại trên ứng dụng. Không chia sẻ liên kết hoặc ghi mã xác nhận vào log. Liên kết đã dùng, hết hạn hoặc sai có thể cùng trả lỗi `otp_expired`.
+
 ## Phân chia mã nguồn
 
 Các tab trong `StudentShell` lấy ID người dùng bằng `CurrentUser.idOf(context)` từ `lib/app/auth_gate.dart`. Kết quả là `null` ngoài cây widget đã đăng nhập. Khi mở trang bằng Navigator, truyền ID từ tab nếu cần. Không lưu ID cố định giữa các phiên. ID chỉ dùng để nhận diện người dùng, quyền truy cập dữ liệu vẫn do backend kiểm tra.

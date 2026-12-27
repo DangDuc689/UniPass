@@ -14,6 +14,7 @@ import '../tool/admin_demo.dart';
 class _DuplicateEmailClient extends Fake implements GoTrueClient {
   _DuplicateEmailClient(this.code);
   final String code;
+  String? redirect;
 
   @override
   Future<AuthResponse> signUp({
@@ -25,6 +26,7 @@ class _DuplicateEmailClient extends Fake implements GoTrueClient {
     String? captchaToken,
     OtpChannel channel = OtpChannel.sms,
   }) async {
+    redirect = emailRedirectTo;
     throw AuthException('internal', code: code);
   }
 }
@@ -244,13 +246,16 @@ void main() {
 
   test('Email trùng được xử lý như đăng ký chưa có phiên', () async {
     for (final code in ['email_exists', 'user_already_exists']) {
-      final service = AuthService(_DuplicateEmailClient(code));
+      final client = _DuplicateEmailClient(code);
+      final service = AuthService(client);
       final signedIn = await service.signUp(
         email: 'an@example.com',
         password: 'test',
         displayName: 'An',
       );
       expect(signedIn, isFalse);
+      const url = String.fromEnvironment('EMAIL_CONFIRMATION_URL');
+      expect(client.redirect, url.isEmpty ? isNull : url);
     }
   });
 
@@ -287,6 +292,9 @@ void main() {
     auth.confirmation.complete(false);
     await tester.pumpAndSettle();
     expect(find.textContaining('Kiểm tra hộp thư'), findsOneWidget);
+    expect(find.textContaining('đã được đăng ký'), findsNothing);
+    expect(find.textContaining('Nếu nhận được email xác nhận'), findsOneWidget);
+    expect(find.textContaining('Spam'), findsOneWidget);
     expect(find.text('an@example.com'), findsOneWidget);
     expect(find.byType(StudentShell), findsNothing);
     await tester.enterText(fields.last, 'testing');
@@ -368,6 +376,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StudentShell), findsNothing);
     expect(find.text('Đăng xuất'), findsOneWidget);
+  });
+
+  test('Phân biệt lỗi gửi thư, giới hạn gửi và lỗi máy chủ chung', () {
+    final message = authErrorMessage(
+      const AuthException(
+        'Error sending confirmation email: internal',
+        code: 'unexpected_failure',
+        statusCode: '500',
+      ),
+    );
+    expect(message, contains('Không gửi được email'));
+    expect(message, isNot(contains('internal')));
+    expect(
+      authErrorMessage(
+        const AuthException('internal', code: 'email_address_not_authorized'),
+      ),
+      message,
+    );
+    expect(
+      authErrorMessage(
+        const AuthException(
+          'internal',
+          code: 'over_email_send_rate_limit',
+          statusCode: '429',
+        ),
+      ),
+      contains('giới hạn gửi email'),
+    );
+    expect(
+      authErrorMessage(const AuthException('internal', statusCode: '500')),
+      isNot(message),
+    );
   });
 
   test('Thông báo lỗi không hiển thị chi tiết phản hồi', () {

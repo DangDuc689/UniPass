@@ -1,0 +1,73 @@
+@font-face {
+  font-family: BeVietnam;
+  src: url(BeVietnamPro-Regular.ttf);
+}
+@font-face {
+  font-family: BeVietnam;
+  src: url(BeVietnamPro-Bold.ttf);
+  font-weight: 700;
+}
+body {
+  margin: 0;
+  background: #effbf6;
+  color: #00472f;
+  font-family: BeVietnam, sans-serif;
+  text-align: center;
+}
+main {
+  width: min(94%, 660px);
+  margin: auto;
+  padding: clamp(28px, 7svh, 76px) 0 40px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .16em;
+  font-size: clamp(28px, 8.8vw, 48px);
+  font-weight: 700;
+  letter-spacing: -.045em;
+}
+.brand img { width: 1.48em; border-radius: 25%; }
+/* Nền chỉ hiển thị phần tranh giữa ảnh mẫu. Chữ dùng HTML để tự xuống dòng. */
+.art {
+  position: relative;
+  width: min(68vw, 45svh, 396px);
+  aspect-ratio: 640 / 590;
+  margin: clamp(24px, 5svh, 64px) auto clamp(12px, 2svh, 24px);
+  background: url(illustration.png) center 29.58% / 147.04% auto no-repeat;
+  mask-image: radial-gradient(ellipse 72% 67% at 50% 55%, black 67%, transparent 94%);
+  container-type: inline-size;
+}
+.art span {
+  position: absolute;
+  left: 47%;
+  top: 42.4%;
+  transform: translate(-50%, -50%);
+  width: 21%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: #12624f;
+  color: white;
+  border-radius: 50%;
+  font-size: 13cqw;
+  font-weight: 700;
+}
+[data-state="success"] .art span { display: none; }
+[data-state="invalid"] span, [data-state="expired"] span { background: #994721; }
+h1 {
+  margin: 0;
+  font-size: clamp(21px, 7.15vw, 40px);
+  letter-spacing: -.04em;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+p {
+  margin: 1.1em auto 0;
+  max-width: 19em;
+  font-size: clamp(16px, 4.55vw, 22px);
+  line-height: 1.45;
+  color: #50666c;
+  text-wrap: balance;
+}
