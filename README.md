@@ -2,7 +2,7 @@
 
 Ứng dụng Flutter giúp sinh viên đăng bán đồ cũ, tìm đồ và nhắn tin để hẹn xem hàng trực tiếp.
 
-UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Khi đã có phiên hợp lệ, ứng dụng mở bốn tab sinh viên. Nhấn biểu tượng đăng xuất trên thanh tiêu đề để thoát trên thiết bị này. Nhóm chưa chốt phân quyền.
+UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Sau khi kiểm tra hồ sơ, ứng dụng mở bốn tab sinh viên hoặc màn quản trị theo vai trò. Tài khoản bị khóa không vào được ứng dụng. Nhấn biểu tượng đăng xuất trên thanh tiêu đề để thoát trên thiết bị này.
 
 ## Chạy lần đầu
 
@@ -35,7 +35,7 @@ Xem [phạm vi, kế hoạch 8 issue và kịch bản demo](docs/PROJECT_NOTES.m
 | D | 7–8 · Danh mục và quản trị | `features/categories/`, `features/admin/` |
 
 - `lib/main.dart` khởi động ứng dụng. `lib/app/student_shell.dart` quản lý các tab sinh viên.
-- Màn hình tài khoản nằm trong `features/auth/`. Tạo `categories/` và `admin/` khi bắt đầu phần tương ứng.
+- Màn hình tài khoản nằm trong `features/auth/`. Xem [hướng dẫn quản trị và kiểm thử quyền](docs/ADMIN.md) để cài SQL và chạy thử riêng bằng `flutter run -t tool/admin_demo.dart`.
 - B và C dùng chung hàm đọc tin trong `listings/` và mã danh mục do D cung cấp. Các widget dùng chung nằm trong `shared/widgets/`.
 - Mã ứng dụng Android và iOS ban đầu là `vn.teamunipass.unipass`.
 

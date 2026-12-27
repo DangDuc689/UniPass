@@ -11,12 +11,14 @@ class ProfileGate extends StatefulWidget {
     required this.auth,
     required this.session,
     required this.student,
+    required this.adminBuilder,
     required this.onSignOut,
   });
 
   final AuthService auth;
   final Session session;
   final Widget student;
+  final WidgetBuilder adminBuilder;
   final VoidCallback onSignOut;
 
   @override
@@ -98,11 +100,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
           case 'student':
             return widget.student;
           case 'admin':
-            return _notice(
-              'Màn hình tạm. Chức năng quản trị chưa được tích hợp.',
-              title: 'Quản trị viên',
-              retry: false,
-            );
+            return widget.adminBuilder(context);
           default:
             return _notice('Vai trò không hợp lệ.');
         }
