@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   image_picker: ^1.2.4
   material_ui: ^1.1.0
+  supabase_flutter: ^2.18.5
 
 dev_dependencies:
   flutter_test:
@@ -19,3 +20,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/explore/
+    - assets/auth/
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: BeVietnamPro
+      fonts:
+        - asset: assets/fonts/BeVietnamPro-Regular.ttf
+        - asset: assets/fonts/BeVietnamPro-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/BeVietnamPro-Bold.ttf
+          weight: 700
