@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app/auth_gate.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'data/explore_repository.dart';
+import 'data/supabase_explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'logic/explore_query_engine.dart';
 import 'listing_card.dart';
@@ -37,7 +40,9 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> {
   final _searchController = TextEditingController();
 
-  late ExploreRepository _repository;
+  ExploreRepository? _repository;
+  String? _currentUserId;
+  bool _initialized = false;
   List<ExploreCategory> _categories = const [];
   List<ExploreListing> _allPublicListings = const [];
   List<ExploreListing> _visibleListings = const [];
@@ -48,9 +53,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
   int _requestSequence = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _initRepository(triggerAsyncLoad: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextUserId = CurrentUser.idOf(context);
+    if (!_initialized || nextUserId != _currentUserId) {
+      _currentUserId = nextUserId;
+      _initialized = true;
+      _initRepository(triggerAsyncLoad: true);
+    }
   }
 
   @override
@@ -67,8 +77,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.dispose();
   }
 
+  ExploreRepository _resolveDefaultRepository() {
+    final userId = _currentUserId;
+    if (userId != null && userId.isNotEmpty) {
+      try {
+        return SupabaseExploreRepository(Supabase.instance.client);
+      } catch (_) {
+        // Fallback sang dữ liệu mẫu khi chạy kiểm thử không khởi tạo Supabase.
+      }
+    }
+    return InMemoryExploreRepository();
+  }
+
   void _initRepository({required bool triggerAsyncLoad}) {
-    final repo = widget.repository ?? InMemoryExploreRepository();
+    final repo = widget.repository ?? _resolveDefaultRepository();
     _repository = repo;
 
     if (repo is InMemoryExploreRepository) {
@@ -86,6 +108,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<void> _loadData({bool silent = false}) async {
+    final repo = _repository;
+    if (repo == null) return;
     final requestId = ++_requestSequence;
     if (!silent) {
       setState(() {
@@ -95,8 +119,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
 
     try {
-      final categories = await _repository.getActiveCategories();
-      final allPublic = await _repository.getPublicListings();
+      final categories = await repo.getActiveCategories();
+      final allPublic = await repo.getPublicListings();
       if (!mounted || requestId != _requestSequence) return;
       setState(() {
         _categories = categories;
@@ -234,15 +258,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<void> _openListingDetail(ExploreListing listing) async {
+    final repo = _repository;
+    if (repo == null) return;
     FocusScope.of(context).unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (context) => ListingDetailScreen(
           listingId: listing.id,
-          repository: _repository,
+          repository: repo,
           initialListing: listing,
           categories: _categories,
           onOpenChat: widget.onOpenChat,
+          currentUserId: _currentUserId,
           nowProvider: widget.nowProvider,
         ),
       ),
