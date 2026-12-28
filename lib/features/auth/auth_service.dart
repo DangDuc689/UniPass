@@ -30,16 +30,21 @@ class AuthService {
     required String password,
     required String displayName,
   }) async {
+    // Khi chưa cấu hình trang riêng, giữ địa chỉ mặc định của Supabase.
+    const redirect = String.fromEnvironment('EMAIL_CONFIRMATION_URL');
     try {
       final response = await _auth.signUp(
         email: email,
         password: password,
+        emailRedirectTo: redirect.isEmpty ? null : redirect,
         data: {'display_name': displayName},
       );
       return response.session != null;
     } on AuthException catch (error) {
-      // Match the no-session response even when Auth explicitly reports a duplicate.
-      if (error.code == 'user_already_exists' || error.code == 'email_exists') {
+      // Dùng cùng phản hồi với đăng ký chờ xác nhận để không lộ email đã có.
+      if (error.code == 'user_already_exists' ||
+          error.code == 'email_exists' ||
+          error.message.toLowerCase() == 'user already registered') {
         return false;
       }
       rethrow;
@@ -56,12 +61,25 @@ String authErrorMessage(Object error) {
     return 'Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.';
   }
   if (error is AuthException) {
+    if (error.code == 'over_email_send_rate_limit') {
+      return 'Đã đạt giới hạn gửi email. Vui lòng chờ rồi thử lại sau.';
+    }
     if (error.statusCode == '429') {
       return 'Quá nhiều yêu cầu. Vui lòng thử lại sau.';
     }
+    // Lỗi 500 chung có thể do nguyên nhân khác. Không hiển thị lỗi SMTP gốc.
+    if (error.code == 'email_address_not_authorized' ||
+        error.message.toLowerCase().contains(
+          'error sending confirmation email',
+        )) {
+      return 'Không gửi được email xác nhận. Vui lòng thử lại sau. '
+          'Nếu vẫn gặp lỗi, hãy báo cho nhóm UniPass.';
+    }
     return switch (error.code) {
       'invalid_credentials' => 'Email hoặc mật khẩu không đúng.',
-      'email_not_confirmed' => 'Vui lòng xác nhận email trước khi đăng nhập.',
+      'email_not_confirmed' =>
+        'Bạn cần xác nhận email trước khi đăng nhập. '
+            'Hãy kiểm tra cả thư mục Spam.',
       'email_address_invalid' => 'Email không hợp lệ.',
       'weak_password' => 'Mật khẩu quá yếu. Vui lòng chọn mật khẩu mạnh hơn.',
       'signup_disabled' => 'Đăng ký đang tạm đóng.',

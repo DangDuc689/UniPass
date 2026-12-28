@@ -144,6 +144,7 @@ void main() {
           home: ProfileGate(
             auth: access,
             session: session,
+            adminBuilder: (_) => fail('Sinh viên không được mở màn quản trị'),
             onSignOut: () {},
             student: EditProfileScreen(
               profile: profiles.data,

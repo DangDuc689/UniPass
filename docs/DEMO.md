@@ -16,7 +16,7 @@ Chạy supabase/checks/precheck_profile_edit.sql trước khi triển khai #2. P
 ```sh
 flutter pub get
 flutter devices
-flutter run -d emulator-5554 --dart-define-from-file=../Local_An/unipass-shared.json
+flutter run -d emulator-5554 --dart-define-from-file=../Local_An/unipass-shared.json --dart-define=EMAIL_CONFIRMATION_URL=https://unipass-confirm.pages.dev/
 ```
 
 ## Hồ sơ
@@ -47,7 +47,7 @@ Kiểm tra trực tiếp quyền ghi chéo, xóa chéo và truy cập ảnh khi 
 - B tìm “Cơ sở dữ liệu”, lọc Giáo trình, mở chi tiết, nhắn “Sách còn không?”. A trả lời “Còn, hẹn ở thư viện nhé”. Cả hai nhận ngay mà không tải lại.
 - A đánh dấu Đã bán. B kiểm tra tin biến mất khỏi kết quả đang bán. Cả hai vẫn xem được lịch sử chat.
 - Admin ẩn riêng UP02 Mẫu kiểm duyệt. B không còn thấy tin. Đối chiếu với D về kiểm thử B không sửa được tin A, tài khoản ngoài cuộc không đọc chat và sinh viên không thao tác Admin.
-- **BLOCKED trên nhánh độc lập** do chưa tích hợp đăng tin của B, tìm kiếm và chat của C, quản trị và báo cáo quyền của D. Chuyển tab thành công chưa đủ để kết luận luồng trên đạt.
+- **Chờ nghiệm thu sau merge** trên thiết bị thuyết trình với bản tích hợp đủ chức năng của nhóm. Ghi lại kết quả từng bước, đối chiếu báo cáo phân quyền của D và liệt kê lỗi còn tồn tại.
 
 ## Sau demo tích hợp nhóm
 

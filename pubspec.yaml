@@ -9,7 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  image_picker: 1.2.4
+  image_picker: ^1.2.4
+  intl: ^0.20.3
   material_ui: ^1.1.0
   supabase_flutter: ^2.18.5
 
@@ -21,6 +22,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/explore/
     - assets/auth/
     - assets/fonts/OFL.txt
   fonts:

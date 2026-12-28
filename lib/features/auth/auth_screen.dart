@@ -21,6 +21,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   bool _busy = false;
   bool _submitted = false;
+  bool _showSignUpHint = false;
 
   @override
   void dispose() {
@@ -33,7 +34,10 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
-    setState(() => _submitted = true);
+    setState(() {
+      _submitted = true;
+      _showSignUpHint = false;
+    });
     final errors = _form.currentState!.validateGranularly();
     if (errors.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,8 +93,10 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted && email != null) {
         _email.text = email;
         _password.clear();
-        setState(() => _submitted = false);
-        _message('Kiểm tra hộp thư nếu cần xác nhận email, sau đó đăng nhập.');
+        setState(() {
+          _submitted = false;
+          _showSignUpHint = true;
+        });
       }
     }
   }
@@ -193,6 +199,21 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
           const SizedBox(height: 24),
+          if (_showSignUpHint) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: mint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'Kiểm tra hộp thư đến và thư mục Spam. '
+                'Nếu nhận được email xác nhận, hãy mở liên kết rồi đăng nhập.',
+                style: TextStyle(color: ink, fontSize: 14, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (register)
             AuthField(
               label: 'Tên hiển thị',
