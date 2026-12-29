@@ -86,6 +86,10 @@ List<ExploreListing> filterAndSortListings(
     // Luôn loại tin đã bán, đã giữ chỗ, đã gỡ hoặc bị kiểm duyệt ẩn.
     if (!listing.isPubliclyActive) return false;
 
+    if (filter.postType != null && listing.postType != filter.postType) {
+      return false;
+    }
+
     if (normalizedQuery.isNotEmpty &&
         !normalizeExploreSearchKey(listing.title).contains(normalizedQuery)) {
       return false;

@@ -40,6 +40,7 @@ class ListingExploreRepository implements ExploreRepository {
     final displayName = listing.ownerName.trim();
     return ExploreListing(
       id: listing.id,
+      postType: ExplorePostType.fromCode(listing.postType.code),
       title: listing.title,
       categoryId: listing.categoryId,
       price: listing.price,

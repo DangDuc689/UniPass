@@ -110,6 +110,7 @@ class _ExploreFilterSheetContentState
   ExploreFilter _buildDraftFilter() {
     return ExploreFilter(
       query: widget.initialFilter.query,
+      postType: widget.initialFilter.postType,
       categoryId: _selectedCategoryId,
       minPrice: _priceValidation.minPrice,
       maxPrice: _priceValidation.maxPrice,
@@ -130,6 +131,7 @@ class _ExploreFilterSheetContentState
     Navigator.of(context).pop(
       ExploreFilter(
         query: widget.initialFilter.query,
+        postType: widget.initialFilter.postType,
         categoryId: _selectedCategoryId,
         minPrice: validation.minPrice,
         maxPrice: validation.maxPrice,

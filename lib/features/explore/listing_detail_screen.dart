@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/auth_gate.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
@@ -25,6 +26,7 @@ class ListingDetailScreen extends StatefulWidget {
     required this.repository,
     this.initialListing,
     this.categories = const [],
+    this.currentUserId,
     this.onOpenChat,
     this.nowProvider,
   });
@@ -33,6 +35,7 @@ class ListingDetailScreen extends StatefulWidget {
   final ExploreRepository repository;
   final ExploreListing? initialListing;
   final List<ExploreCategory> categories;
+  final String? currentUserId;
   final ExploreChatLauncher? onOpenChat;
   final DateTime Function()? nowProvider;
 
@@ -122,7 +125,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
   }
 
+  bool _isOwnListing(BuildContext context, ExploreListing listing) {
+    final effectiveUserId = widget.currentUserId ?? CurrentUser.idOf(context);
+    return effectiveUserId != null && effectiveUserId == listing.sellerId;
+  }
+
   void _handleOpenChat(ExploreListing listing) {
+    if (_isOwnListing(context, listing)) {
+      return;
+    }
     final target = ExploreChatTarget(
       listingId: listing.id,
       sellerId: listing.sellerId,
@@ -207,6 +218,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         ? 'U'
         : listing.sellerName.trim()[0].toUpperCase();
 
+    final isOwnListing = _isOwnListing(context, listing);
+    final statusBadgeLabel = listing.postType == ExplorePostType.buy
+        ? ExplorePostType.buy.label
+        : listing.saleStatus.label;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: CustomScrollView(
@@ -247,7 +263,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        listing.saleStatus.label,
+                        statusBadgeLabel,
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: _brandPrimary,
                           fontWeight: FontWeight.w700,
@@ -354,23 +370,57 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             border: Border(top: BorderSide(color: Color(0xFFE7EEEC))),
           ),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: FilledButton.icon(
-            key: const Key('detail_message_button'),
-            onPressed: () => _handleOpenChat(listing),
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: const Text(
-              'Nhắn tin',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: _brandPrimary,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
+          child: isOwnListing
+              ? Container(
+                  key: const Key('detail_own_listing_notice'),
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F6F5),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFD5DFDC)),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.person_outline,
+                        size: 20,
+                        color: Color(0xFF4F635E),
+                      ),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Đây là tin do bạn đăng',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF4F635E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : FilledButton.icon(
+                  key: const Key('detail_message_button'),
+                  onPressed: () => _handleOpenChat(listing),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text(
+                    'Nhắn tin',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _brandPrimary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(50),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
