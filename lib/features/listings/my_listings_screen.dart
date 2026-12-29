@@ -224,7 +224,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     final categories = await repo.getActiveCategories();
     if (!mounted) return;
 
-    final created = await Navigator.of(context).push<Listing>(
+    await Navigator.of(context).push<Listing>(
       MaterialPageRoute<Listing>(
         builder: (_) => ListingFormScreen(
           mode: ListingFormMode.create,
@@ -235,10 +235,6 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
         ),
       ),
     );
-
-    if (created != null && mounted) {
-      _showSnackBar('Đã đăng tin "${created.title}".');
-    }
   }
 
   Future<void> _openEditForm(Listing listing) async {
@@ -248,7 +244,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     final categories = await repo.getActiveCategories();
     if (!mounted) return;
 
-    final updated = await Navigator.of(context).push<Listing>(
+    await Navigator.of(context).push<Listing>(
       MaterialPageRoute<Listing>(
         builder: (_) => ListingFormScreen(
           mode: ListingFormMode.edit,
@@ -260,10 +256,6 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
         ),
       ),
     );
-
-    if (updated != null && mounted) {
-      _showSnackBar('Đã cập nhật tin "${updated.title}".');
-    }
   }
 
   Future<void> _changeSaleStatus(

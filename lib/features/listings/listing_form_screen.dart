@@ -411,7 +411,14 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       }
 
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final confirmationMessage = _isCreateMode
+          ? 'Đã đăng tin "${savedListing.title}".'
+          : 'Đã cập nhật tin "${savedListing.title}".';
       Navigator.of(context).pop(savedListing);
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(confirmationMessage)));
     } on ListingException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
