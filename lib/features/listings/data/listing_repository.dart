@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/listing_models.dart';
+import '../services/listing_image_uploader.dart';
 import 'sample_listings.dart';
 
 /// Ngoại lệ chung cho các thao tác dữ liệu bài đăng.
@@ -63,6 +64,16 @@ abstract class ListingRepository extends ChangeNotifier {
     required String listingId,
     required bool isHidden,
   });
+
+  /// Tải dữ liệu byte của ảnh bài đăng (hỗ trợ bucket private Supabase hoặc cache cục bộ).
+  Future<Uint8List?> loadListingImage(String imagePath) async {
+    return ListingLocalImageCache.get(imagePath);
+  }
+
+  /// Lấy danh sách danh mục đang hiển thị cho biểu mẫu đăng/sửa tin.
+  Future<List<ListingCategoryOption>> getActiveCategories() async {
+    return kDefaultListingCategories;
+  }
 }
 
 /// Cài đặt trong bộ nhớ có sẵn dữ liệu mẫu để chạy thử và bàn giao ngay cho C/A/D.
@@ -264,8 +275,19 @@ class InMemoryListingRepository extends ListingRepository {
     required String listingId,
     required ListingSaleStatus saleStatus,
   }) async {
+    if (saleStatus == ListingSaleStatus.removed) {
+      throw const ListingException(
+        'Vui lòng dùng chức năng gỡ tin để gỡ bài đăng.',
+      );
+    }
+
     final index = _requireOwnedListingIndex(listingId);
-    final updated = _listings[index].copyWith(
+    final existing = _listings[index];
+    if (existing.saleStatus == ListingSaleStatus.removed) {
+      throw const ListingException('Không thể đổi trạng thái tin đã gỡ.');
+    }
+
+    final updated = existing.copyWith(
       saleStatus: saleStatus,
       updatedAt: DateTime.now(),
     );

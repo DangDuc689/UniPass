@@ -14,6 +14,24 @@ class ExploreCategory {
   final bool isHidden;
 }
 
+/// Loại tin công khai trên màn Khám phá: Đang bán hoặc Tìm mua.
+enum ExplorePostType {
+  sell('sell', 'Đang bán'),
+  buy('buy', 'Tìm mua');
+
+  const ExplorePostType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ExplorePostType fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return ExplorePostType.sell;
+  }
+}
+
 /// Trạng thái bán do người bán quản lý (phạm vi Issue #3/#4).
 /// Tách độc lập hoàn toàn với cờ ẩn do kiểm duyệt (`isHiddenByAdmin` của Issue #8).
 enum ExploreSaleStatus {
@@ -74,6 +92,7 @@ enum ExploreSortOrder {
 class ExploreListing {
   const ExploreListing({
     required this.id,
+    this.postType = ExplorePostType.sell,
     required this.title,
     required this.categoryId,
     required this.price,
@@ -89,6 +108,7 @@ class ExploreListing {
   });
 
   final String id;
+  final ExplorePostType postType;
   final String title;
   final String categoryId;
   final int price;
@@ -116,6 +136,7 @@ class ExploreListing {
 
   ExploreListing copyWith({
     String? id,
+    ExplorePostType? postType,
     String? title,
     String? categoryId,
     int? price,
@@ -131,6 +152,7 @@ class ExploreListing {
   }) {
     return ExploreListing(
       id: id ?? this.id,
+      postType: postType ?? this.postType,
       title: title ?? this.title,
       categoryId: categoryId ?? this.categoryId,
       price: price ?? this.price,
@@ -151,6 +173,7 @@ class ExploreListing {
 class ExploreFilter {
   const ExploreFilter({
     this.query = '',
+    this.postType,
     this.categoryId,
     this.minPrice,
     this.maxPrice,
@@ -158,6 +181,7 @@ class ExploreFilter {
   });
 
   final String query;
+  final ExplorePostType? postType;
   final String? categoryId;
   final int? minPrice;
   final int? maxPrice;
@@ -173,6 +197,7 @@ class ExploreFilter {
 
   ExploreFilter copyWith({
     String? query,
+    ExplorePostType? postType,
     String? categoryId,
     bool clearCategory = false,
     int? minPrice,
@@ -183,6 +208,7 @@ class ExploreFilter {
   }) {
     return ExploreFilter(
       query: query ?? this.query,
+      postType: postType ?? this.postType,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       minPrice: clearMinPrice ? null : (minPrice ?? this.minPrice),
       maxPrice: clearMaxPrice ? null : (maxPrice ?? this.maxPrice),
@@ -190,20 +216,25 @@ class ExploreFilter {
     );
   }
 
-  /// Xóa bộ lọc danh mục và khoảng giá, giữ nguyên từ khóa và cách sắp xếp.
+  /// Xóa bộ lọc danh mục và khoảng giá, giữ nguyên từ khóa, loại tin và cách sắp xếp.
   ExploreFilter clearFilters() {
-    return ExploreFilter(query: query, sortOrder: sortOrder);
+    return ExploreFilter(
+      query: query,
+      postType: postType,
+      sortOrder: sortOrder,
+    );
   }
 
-  /// Đặt lại toàn bộ bộ lọc và sắp xếp trong sheet Bộ lọc.
+  /// Đặt lại toàn bộ bộ lọc và sắp xếp trong sheet Bộ lọc, giữ nguyên loại tin đang xem.
   ExploreFilter resetFilterSheet() {
-    return ExploreFilter(query: query);
+    return ExploreFilter(query: query, postType: postType);
   }
 
   @override
   bool operator ==(Object other) {
     return other is ExploreFilter &&
         other.query == query &&
+        other.postType == postType &&
         other.categoryId == categoryId &&
         other.minPrice == minPrice &&
         other.maxPrice == maxPrice &&
@@ -212,7 +243,7 @@ class ExploreFilter {
 
   @override
   int get hashCode =>
-      Object.hash(query, categoryId, minPrice, maxPrice, sortOrder);
+      Object.hash(query, postType, categoryId, minPrice, maxPrice, sortOrder);
 }
 
 /// Kết quả kiểm tra tính hợp lệ của khoảng giá tối thiểu/tối đa.
