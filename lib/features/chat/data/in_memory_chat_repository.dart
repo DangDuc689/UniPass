@@ -92,6 +92,7 @@ class InMemoryChatStore {
   final Map<String, InMemoryChatListing> _listings;
   final List<_RawConversation> _conversations = [];
   final Map<String, List<ChatMessage>> _messagesByConversation = {};
+  final Map<String, Uint8List> _images = {};
   final Map<String, DateTime> _lastReadByKey = {};
   final Set<String> _onlineUserIds = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
@@ -162,6 +163,7 @@ class InMemoryChatStore {
     required String conversationId,
     required String senderId,
     required String body,
+    String? imagePath,
     DateTime? createdAt,
   }) {
     final message = ChatMessage(
@@ -169,6 +171,7 @@ class InMemoryChatStore {
       conversationId: conversationId,
       senderId: senderId,
       body: body,
+      imagePath: imagePath,
       createdAt: createdAt ?? _clock(),
     );
     _messagesByConversation.putIfAbsent(conversationId, () => []).add(message);
@@ -436,12 +439,10 @@ class InMemoryChatRepository implements ChatRepository {
   Future<ChatMessage> sendMessage({
     required String conversationId,
     required String body,
+    ChatImage? image,
   }) async {
     _ensureActiveStudent();
-    final trimmed = body.trim();
-    if (trimmed.isEmpty) {
-      throw const ChatException('Vui lòng nhập nội dung tin nhắn.');
-    }
+    final preview = ChatMessage.preview(body, image);
     final raw = _store._getRawById(conversationId);
     if (raw == null ||
         (raw.buyerId != _currentUserId && raw.sellerId != _currentUserId)) {
@@ -452,11 +453,27 @@ class InMemoryChatRepository implements ChatRepository {
       throw ChatException(failNextSendMessage);
     }
 
+    String? path;
+    if (image != null) {
+      path =
+          '$conversationId/$_currentUserId/${_store._messageSeq}.${image.extension}';
+      _store._images[path] = image.bytes;
+    }
     return _store.seedMessage(
       conversationId: conversationId,
       senderId: _currentUserId,
-      body: trimmed,
+      body: preview,
+      imagePath: path,
     );
+  }
+
+  @override
+  Future<Uint8List> downloadChatImage(String path) async {
+    final messages = await getMessages(path.split('/').first);
+    if (!messages.any((m) => m.imagePath == path)) {
+      throw const ChatPermissionException();
+    }
+    return _store._images[path]!;
   }
 
   @override

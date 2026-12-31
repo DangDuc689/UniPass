@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Ngoại lệ chung cho các thao tác trò chuyện.
 class ChatException implements Exception {
   const ChatException(this.message);
@@ -210,13 +212,47 @@ class ChatConversation {
   }
 }
 
-/// Một tin nhắn văn bản trong cuộc trò chuyện 1-1.
+/// Dữ liệu tạm trong lúc chọn và tải tệp lên Storage.
+class ChatImage {
+  ChatImage._(this.bytes, this.extension, this.contentType);
+
+  static const maxBytes = 5 * 1024 * 1024;
+  final Uint8List bytes;
+  final String extension;
+  final String contentType;
+
+  factory ChatImage(Uint8List bytes) {
+    if (bytes.length > maxBytes) {
+      throw const ChatException('Ảnh vượt quá 5 MB. Hãy chọn ảnh nhỏ hơn.');
+    }
+    // Dùng chữ ký tệp vì bộ chọn có thể chuyển định dạng khi nén.
+    return switch (bytes) {
+      [0xff, 0xd8, 0xff, ...] => ChatImage._(bytes, 'jpg', 'image/jpeg'),
+      [137, 80, 78, 71, 13, 10, 26, 10, ...] => ChatImage._(
+        bytes,
+        'png',
+        'image/png',
+      ),
+      [82, 73, 70, 70, _, _, _, _, 87, 69, 66, 80, ...] => ChatImage._(
+        bytes,
+        'webp',
+        'image/webp',
+      ),
+      _ => throw const ChatException('Vui lòng chọn ảnh JPG, PNG hoặc WebP.'),
+    };
+  }
+}
+
+/// Tin ảnh dùng body làm nội dung xem trước cho hộp thư và ứng dụng cũ.
 class ChatMessage {
+  static const imageLabel = '[Hình ảnh]';
+
   const ChatMessage({
     required this.id,
     required this.conversationId,
     required this.senderId,
     required this.body,
+    this.imagePath,
     required this.createdAt,
   });
 
@@ -224,7 +260,21 @@ class ChatMessage {
   final String conversationId;
   final String senderId;
   final String body;
+  final String? imagePath;
   final DateTime createdAt;
+
+  static String preview(String text, ChatImage? image) {
+    final trimmed = text.trim();
+    if (image != null) return '$imageLabel $trimmed'.trimRight();
+    if (trimmed.isEmpty) {
+      throw const ChatException('Vui lòng nhập nội dung tin nhắn.');
+    }
+    return trimmed;
+  }
+
+  String get caption => imagePath == null || !body.startsWith(imageLabel)
+      ? body
+      : body.substring(imageLabel.length).trimLeft();
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
     return ChatMessage(
@@ -232,6 +282,7 @@ class ChatMessage {
       conversationId: (map['conversation_id'] ?? '').toString(),
       senderId: (map['sender_id'] ?? '').toString(),
       body: (map['body'] ?? '').toString(),
+      imagePath: map['image_path'] as String?,
       createdAt:
           DateTime.tryParse((map['created_at'] ?? '').toString())?.toLocal() ??
           DateTime.now(),
@@ -245,12 +296,13 @@ class ChatMessage {
         other.conversationId == conversationId &&
         other.senderId == senderId &&
         other.body == body &&
+        other.imagePath == imagePath &&
         other.createdAt == createdAt;
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, conversationId, senderId, body, createdAt);
+      Object.hash(id, conversationId, senderId, body, imagePath, createdAt);
 }
 
 /// Dữ liệu đầu vào khi mở hoặc tìm lại hội thoại từ trang Chi tiết tin.

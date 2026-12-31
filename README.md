@@ -54,6 +54,14 @@ Xem [phạm vi, kế hoạch 8 issue và kịch bản demo](docs/PROJECT_NOTES.m
 - B và C dùng chung hàm đọc tin trong `listings/` và mã danh mục do D cung cấp. Các widget dùng chung nằm trong `shared/widgets/`.
 - Mã ứng dụng Android và iOS ban đầu là `vn.teamunipass.unipass`.
 
+## Gửi ảnh trong trò chuyện
+
+Sau hai migration chat realtime và badge chưa đọc, áp dụng [migration ảnh chat](supabase/migrations/20261230000100_chat_images.sql) một lần cho mỗi dự án Supabase. Migration tạo bucket riêng tư `unipass-chat-images` và cột `messages.image_path`. Ảnh nằm trong thư mục theo ID hội thoại và ID người gửi. Hộp thư dùng nội dung xem trước `[Hình ảnh]` kèm chú thích nếu có.
+
+Mở hội thoại, chọn biểu tượng ảnh cạnh ô nhập, kiểm tra ảnh trước khi gửi. Mỗi tin hỗ trợ một ảnh JPG, PNG hoặc WebP tối đa 5 MB sau khi xử lý. Chạm vào ảnh đã gửi để xem và phóng to.
+
+Chạy `flutter test test/chat` để kiểm thử cục bộ. Khi kiểm tra trên Supabase, dùng hai tài khoản trong cùng hội thoại để xác nhận ảnh hiện ngay, mở lại được sau khi thoát và có badge chưa đọc. Kiểm tra thêm tài khoản thứ ba không tải được ảnh bằng cùng đường dẫn.
+
 ## Kiểm tra trước khi gửi PR
 
 ```sh

@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unipass/app/student_shell.dart';
@@ -6,6 +9,7 @@ import 'package:unipass/features/chat/data/in_memory_chat_repository.dart';
 import 'package:unipass/features/chat/inbox_screen.dart';
 import 'package:unipass/features/chat/models/chat_models.dart';
 import 'package:unipass/features/chat/widgets/chat_photo.dart';
+import 'package:unipass/features/chat/widgets/message_image.dart';
 import 'package:unipass/features/explore/data/explore_repository.dart';
 import 'package:unipass/features/explore/listing_detail_screen.dart';
 import 'package:unipass/features/explore/models/explore_models.dart';
@@ -141,6 +145,134 @@ void main() {
       );
     },
   );
+
+  group('Ảnh trong chat', () {
+    late InMemoryChatStore store;
+    late InMemoryChatRepository buyer;
+    late InMemoryChatRepository seller;
+    late String id;
+    final photo = ChatImage(
+      File('assets/explore/calculus.jpg').readAsBytesSync(),
+    );
+
+    setUp(() {
+      store = createStore();
+      addTearDown(store.dispose);
+      buyer = InMemoryChatRepository(store: store, currentUserId: 'buyer_1');
+      seller = InMemoryChatRepository(store: store, currentUserId: 'seller_1');
+      id = store.seedConversation(
+        listingId: 'listing_1',
+        buyerId: 'buyer_1',
+        sellerId: 'seller_1',
+      );
+    });
+
+    test('Đọc image_path từ Realtime, vẫn nhận đúng tin chữ cũ', () {
+      const data = {'body': '[Hình ảnh] Góc bìa'};
+      expect(ChatMessage.fromMap(data).caption, data['body']);
+      final msg = ChatMessage.fromMap({...data, 'image_path': 'c/u/1.jpg'});
+      expect(msg.caption, 'Góc bìa');
+      expect(msg.imagePath, 'c/u/1.jpg');
+      expect(photo.contentType, 'image/jpeg');
+      expect(() => ChatImage(Uint8List(12)), throwsA(isA<ChatException>()));
+      expect(
+        () => ChatImage(Uint8List(ChatImage.maxBytes + 1)),
+        throwsA(isA<ChatException>()),
+      );
+    });
+
+    test(
+      'Gửi ảnh không cần chữ, chỉ hai người tham gia được tải ảnh',
+      () async {
+        final outsider = InMemoryChatRepository(
+          store: store,
+          currentUserId: 'outsider_1',
+        );
+        final sent = await buyer.sendMessage(
+          conversationId: id,
+          body: '',
+          image: photo,
+        );
+        final path = sent.imagePath!;
+        expect(sent.caption, isEmpty);
+        expect(await seller.downloadChatImage(path), photo.bytes);
+        expect(await buyer.downloadChatImage(path), photo.bytes);
+        final inbox = (await seller.getConversations()).single;
+        expect(inbox.lastMessageBody, '[Hình ảnh]');
+        expect(inbox.unreadCount, 1);
+        await expectLater(
+          outsider.downloadChatImage(path),
+          throwsA(isA<ChatPermissionException>()),
+        );
+        await expectLater(
+          outsider.sendMessage(conversationId: id, body: '', image: photo),
+          throwsA(isA<ChatPermissionException>()),
+        );
+      },
+    );
+
+    testWidgets(
+      'Hủy chọn, bỏ ảnh, giữ ảnh và chú thích khi lỗi, gửi lại và xem toàn màn hình',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(360, 760));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        ChatImage? selection;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ConversationScreen(
+              conversation: (await buyer.getConversationById(id))!,
+              repository: buyer,
+              pickImage: () async => selection,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final choose = find.byKey(const Key('chat_pick_image'));
+        final preview = find.byKey(const Key('chat_image_preview'));
+        final send = find.byKey(const Key('chat_send_button'));
+        await tester.tap(choose);
+        await tester.pumpAndSettle();
+        expect(preview, findsNothing);
+        selection = photo;
+        await tester.tap(choose);
+        await tester.pumpAndSettle();
+        expect(preview, findsOneWidget);
+        expect(tester.widget<InkWell>(send).onTap, isNotNull);
+        await tester.tap(find.byTooltip('Bỏ ảnh'));
+        await tester.pumpAndSettle();
+        expect(preview, findsNothing);
+        expect(tester.widget<InkWell>(send).onTap, isNull);
+        await tester.tap(choose);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('chat_message_input')),
+          'Góc bìa',
+        );
+        buyer.failNextSend = true;
+        await tester.tap(send);
+        await tester.pumpAndSettle();
+        expect(preview, findsOneWidget);
+        expect(await seller.getMessages(id), isEmpty);
+        await tester.tap(find.text('Thử lại'));
+        await tester.pumpAndSettle();
+        expect(
+          (await seller.getMessages(id)).single.body,
+          '[Hình ảnh] Góc bìa',
+        );
+        expect(preview, findsNothing);
+        expect(find.text('Góc bìa'), findsOneWidget);
+        expect(find.byType(MessageImage), findsOneWidget);
+        await tester.tap(find.byType(MessageImage));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+        await seller.sendMessage(conversationId: id, body: '', image: photo);
+        await tester.pumpAndSettle();
+        expect(find.byType(MessageImage), findsNWidgets(2));
+      },
+    );
+  });
 
   testWidgets('Hai phiên nhận tin mới thời gian thực đúng thứ tự', (
     tester,

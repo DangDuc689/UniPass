@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/chat_repository.dart';
 import 'logic/chat_formatters.dart';
 import 'models/chat_models.dart';
 import 'widgets/chat_photo.dart';
+import 'widgets/message_image.dart';
 
 /// Màn hình Trò chuyện 1-1 theo bố cục thiết kế màn 10 và màn 11 (khi tin đã bán).
 class ConversationScreen extends StatefulWidget {
@@ -14,11 +16,13 @@ class ConversationScreen extends StatefulWidget {
     required this.conversation,
     required this.repository,
     this.nowProvider,
+    this.pickImage,
   });
 
   final ChatConversation conversation;
   final ChatRepository repository;
   final DateTime Function()? nowProvider;
+  final Future<ChatImage?> Function()? pickImage;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -38,6 +42,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final Map<String, ChatMessage> _sentCache = {};
   bool _isLoading = true;
   bool _isSending = false;
+  bool _isPicking = false;
+  ChatImage? _attachment;
   bool _isPermissionDenied = false;
   bool _markedInitialRead = false;
   String? _lastMarkedMessageId;
@@ -61,6 +67,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (oldWidget.conversation.id != widget.conversation.id ||
         !identical(oldWidget.repository, widget.repository)) {
       _conversation = widget.conversation;
+      _attachment = null;
+      _isPicking = false;
+      _isSending = false;
+      _inputController.clear();
       _sentCache.clear();
       _messages = const [];
       _onlineUserIds = const {};
@@ -213,30 +223,87 @@ class _ConversationScreenState extends State<ConversationScreen> {
     });
   }
 
+  Future<ChatImage?> _pickFromGallery() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1920,
+      maxHeight: 1920,
+      imageQuality: 85,
+      requestFullMetadata: false,
+    );
+    if (file == null) return null;
+    if (await file.length() > ChatImage.maxBytes) {
+      throw const ChatException('Ảnh vượt quá 5 MB. Hãy chọn ảnh nhỏ hơn.');
+    }
+    return ChatImage(await file.readAsBytes());
+  }
+
+  Future<void> _chooseImage() async {
+    final id = _conversation.id;
+    final repo = widget.repository;
+    bool stillHere() =>
+        mounted && id == _conversation.id && identical(repo, widget.repository);
+    setState(() => _isPicking = true);
+    try {
+      final image = await (widget.pickImage ?? _pickFromGallery)();
+      if (!stillHere() || image == null) return;
+      setState(() {
+        _attachment = image;
+        _sendErrorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted || !stillHere()) return;
+      final message = error is ChatException
+          ? error.message
+          : 'Không thể chọn ảnh. Vui lòng kiểm tra quyền truy cập thư viện.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (stillHere()) setState(() => _isPicking = false);
+    }
+  }
+
   Future<void> _handleSend() async {
     final text = _inputController.text.trim();
-    if (text.isEmpty || _isSending || _isPermissionDenied) return;
+    if ((text.isEmpty && _attachment == null) ||
+        _isPicking ||
+        _isSending ||
+        _isPermissionDenied) {
+      return;
+    }
+    final id = _conversation.id;
+    final repo = widget.repository;
 
     setState(() {
       _isSending = true;
       _sendErrorMessage = null;
     });
     try {
-      final sent = await widget.repository.sendMessage(
-        conversationId: _conversation.id,
+      final sent = await repo.sendMessage(
+        conversationId: id,
         body: text,
+        image: _attachment,
       );
-      if (!mounted) return;
+      if (!mounted ||
+          id != _conversation.id ||
+          !identical(repo, widget.repository)) {
+        return;
+      }
       _sentCache[sent.id] = sent;
       setState(() {
         _messages = _mergeMessages(_messages);
         _isSending = false;
         _sendErrorMessage = null;
+        _attachment = null;
         _inputController.clear();
       });
       _scrollToBottom();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          id != _conversation.id ||
+          !identical(repo, widget.repository)) {
+        return;
+      }
       final message = error is ChatException
           ? error.message
           : 'Không thể gửi tin nhắn. Vui lòng thử lại.';
@@ -250,7 +317,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   Widget build(BuildContext context) {
     final canSend =
-        _inputController.text.trim().isNotEmpty &&
+        (_inputController.text.trim().isNotEmpty || _attachment != null) &&
+        !_isPicking &&
         !_isSending &&
         !_isPermissionDenied;
 
@@ -314,6 +382,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
             repository: widget.repository,
           ),
           Expanded(child: _buildMessagesArea()),
+          if (!_isPermissionDenied && _attachment != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      _attachment!.bytes,
+                      key: const Key('chat_image_preview'),
+                      width: 60,
+                      height: 60,
+                      cacheWidth: 160,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(_isSending ? 'Đang gửi ảnh…' : 'Ảnh đính kèm'),
+                  ),
+                  IconButton(
+                    tooltip: 'Bỏ ảnh',
+                    onPressed: _isSending || _isPicking
+                        ? null
+                        : () => setState(() {
+                            _attachment = null;
+                            _sendErrorMessage = null;
+                          }),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
           if (!_isPermissionDenied && _sendErrorMessage != null)
             _buildSendErrorBanner(_sendErrorMessage!),
           if (!_isPermissionDenied) _buildComposer(canSend),
@@ -473,6 +576,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               ),
             _MessageBubble(
               message: message,
+              repository: widget.repository,
               isMine: isMine,
               showTimestamp: showTimestamp,
             ),
@@ -537,9 +641,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              key: const Key('chat_pick_image'),
+              tooltip: _attachment == null ? 'Chọn ảnh' : 'Đổi ảnh',
+              color: chatBrandPrimary,
+              icon: const Icon(Icons.image_outlined),
+              onPressed: _isSending || _isPicking ? null : _chooseImage,
+            ),
             Expanded(
               child: TextField(
                 key: const Key('chat_message_input'),
+                readOnly: _isSending,
                 controller: _inputController,
                 minLines: 1,
                 maxLines: 4,
@@ -549,7 +661,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   if (canSend) _handleSend();
                 },
                 decoration: InputDecoration(
-                  hintText: 'Nhập tin nhắn...',
+                  hintText: _attachment == null
+                      ? 'Nhập tin nhắn...'
+                      : 'Thêm chú thích...',
                   hintStyle: const TextStyle(color: chatTextMuted),
                   filled: true,
                   fillColor: const Color(0xFFF0F6F4),
@@ -678,11 +792,13 @@ class _PinnedListingBanner extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
+    required this.repository,
     required this.isMine,
     required this.showTimestamp,
   });
 
   final ChatMessage message;
+  final ChatRepository repository;
   final bool isMine;
   final bool showTimestamp;
 
@@ -705,18 +821,36 @@ class _MessageBubble extends StatelessWidget {
         children: [
           Container(
             constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: isMine ? chatBrandPrimary : chatMintFill,
               borderRadius: radius,
             ),
-            child: Text(
-              message.body,
-              style: TextStyle(
-                fontSize: 14.5,
-                height: 1.4,
-                color: isMine ? Colors.white : chatTextPrimary,
-              ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (message.imagePath case final path?)
+                  MessageImage(
+                    key: ValueKey(path),
+                    path: path,
+                    repository: repository,
+                  ),
+                if (message.caption.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      message.caption,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.4,
+                        color: isMine ? Colors.white : chatTextPrimary,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           if (showTimestamp) ...[

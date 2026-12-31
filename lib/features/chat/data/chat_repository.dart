@@ -25,11 +25,14 @@ abstract interface class ChatRepository {
   /// Theo dõi tin nhắn của một hội thoại theo thời gian thực.
   Stream<List<ChatMessage>> watchMessages(String conversationId);
 
-  /// Gửi một tin nhắn văn bản; từ chối nếu nội dung rỗng hoặc toàn khoảng trắng.
+  /// Một tin nhắn có chữ, ảnh hoặc cả hai.
   Future<ChatMessage> sendMessage({
     required String conversationId,
     required String body,
+    ChatImage? image,
   });
+
+  Future<Uint8List> downloadChatImage(String path);
 
   /// Đánh dấu hội thoại đã đọc cho người dùng hiện tại để cập nhật badge.
   Future<void> markConversationRead(String conversationId);

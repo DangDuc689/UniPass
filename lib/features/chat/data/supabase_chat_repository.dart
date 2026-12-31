@@ -14,7 +14,7 @@ class SupabaseChatRepository implements ChatRepository {
     : _userIdOverride = userId;
 
   static const _timeout = Duration(seconds: 12);
-  static const _messageColumns = 'id,conversation_id,sender_id,body,created_at';
+  static const _chatBucket = 'unipass-chat-images';
   static const _listingsBucket = 'unipass-listings';
   static const _avatarsBucket = 'unipass-avatars';
   static const _presenceChannelName = 'unipass_presence';
@@ -348,7 +348,7 @@ class SupabaseChatRepository implements ChatRepository {
     try {
       final rows = await _client
           .from('messages')
-          .select(_messageColumns)
+          .select()
           .eq('conversation_id', conversationId)
           .order('created_at', ascending: true)
           .order('id', ascending: true)
@@ -433,32 +433,66 @@ class SupabaseChatRepository implements ChatRepository {
   Future<ChatMessage> sendMessage({
     required String conversationId,
     required String body,
+    ChatImage? image,
   }) async {
     final senderId = _requireUserId();
-    final trimmed = body.trim();
-    if (trimmed.isEmpty) {
-      throw const ChatException('Vui lòng nhập nội dung tin nhắn.');
-    }
+    final preview = ChatMessage.preview(body, image);
+    String? uploadedPath;
 
     try {
+      if (image != null) {
+        final fileName =
+            '${DateTime.now().microsecondsSinceEpoch}.${image.extension}';
+        final path = '$conversationId/$senderId/$fileName';
+        await _client.storage
+            .from(_chatBucket)
+            .uploadBinary(
+              path,
+              image.bytes,
+              fileOptions: FileOptions(contentType: image.contentType),
+            )
+            .timeout(const Duration(seconds: 45));
+        uploadedPath = path;
+      }
       final row = await _client
           .from('messages')
           .insert({
             'conversation_id': conversationId,
             'sender_id': senderId,
-            'body': trimmed,
+            'body': preview,
+            'image_path': ?uploadedPath,
           })
-          .select(_messageColumns)
+          .select()
           .single()
           .timeout(_timeout);
       _notifyLocalUpdates();
       return ChatMessage.fromMap(row);
     } catch (error) {
+      // Chỉ dọn file khi máy chủ xác nhận INSERT thất bại. Timeout có thể
+      // xảy ra sau khi tin nhắn đã được ghi thành công.
+      if (uploadedPath != null && error is PostgrestException) {
+        try {
+          await _client.storage
+              .from(_chatBucket)
+              .remove([uploadedPath])
+              .timeout(_timeout);
+        } catch (_) {
+          // Lỗi dọn tệp không thay thế lỗi gửi ban đầu.
+        }
+      }
       throw _mapError(
         error,
-        fallback: 'Không thể gửi tin nhắn. Vui lòng thử lại.',
+        fallback: image == null
+            ? 'Không thể gửi tin nhắn. Vui lòng thử lại.'
+            : 'Không thể gửi ảnh. Vui lòng thử lại.',
       );
     }
+  }
+
+  @override
+  Future<Uint8List> downloadChatImage(String path) async {
+    _requireUserId();
+    return _client.storage.from(_chatBucket).download(path).timeout(_timeout);
   }
 
   @override
