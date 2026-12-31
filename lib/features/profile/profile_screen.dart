@@ -155,44 +155,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
                     children: [
-                      Row(
-                        children: [
-                          Image.asset(
-                            'assets/auth/logo.png',
-                            width: 26,
-                            height: 26,
-                          ),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                text: 'Uni',
-                                children: [
-                                  TextSpan(
-                                    text: 'Pass',
-                                    style: TextStyle(color: teal),
-                                  ),
-                                ],
-                              ),
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: teal,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              minimumSize: const Size(0, 36),
-                            ),
-                            onPressed: () => widget.onTab(1),
-                            child: const Text('+ Đăng tin'),
-                          ),
-                        ],
-                      ),
                       const SizedBox(height: 12),
                       const Text(
                         'Hồ sơ',

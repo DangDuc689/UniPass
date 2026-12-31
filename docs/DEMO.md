@@ -21,7 +21,9 @@ flutter run -d emulator-5554 --dart-define-from-file=../Local_An/unipass-shared.
 
 ## Hồ sơ
 
-1. A mở Hồ sơ, kiểm tra tên, trường và email. Vào chỉnh sửa, thử để trống tên và trường, kiểm tra email chỉ đọc. Chọn rồi hủy thư viện ảnh, bản nháp phải còn.
+Trước khi thử bỏ trống trường học, đối chiếu policy `profiles_edit_own_student` với migration bổ sung `20261231000100_optional_profile_school.sql`. Chỉ người được nhóm duyệt mới áp dụng migration nếu chưa triển khai. Khi policy đã cho phép `school IS NULL`, thử lưu tên mà không nhập trường. Hồ sơ phải hiện “Chưa cập nhật trường” kể cả sau khi mở lại.
+
+1. A mở Hồ sơ, kiểm tra tên, trường và email. Thử để trống tên, nhập lại để lỗi tự tắt. Kiểm tra email chỉ đọc. Chọn ảnh, thử Back và mũi tên quay lại. Chọn “Tiếp tục chỉnh sửa” để giữ bản nháp, “Bỏ thay đổi” để thoát mà không lưu.
 2. Chọn ảnh thử, nhập tên An Demo và trường HUTECH. Ngắt mạng lúc lưu, kiểm tra nội dung còn nguyên. Bật mạng, lưu lại. Khi thành công kiểm tra cả ba trường sau khi tắt mở ứng dụng và sau khi đăng xuất rồi đăng nhập lại.
 3. Đăng nhập B và so sánh với hồ sơ B trước khi A sửa. Kiểm tra quyền trực tiếp trên PostgreSQL ngoài việc quan sát UI. Không cấp quyền Admin cho A hoặc B.
 
@@ -51,4 +53,4 @@ Kiểm tra trực tiếp quyền ghi chéo, xóa chéo và truy cập ảnh khi 
 
 ## Sau demo tích hợp nhóm
 
-D bỏ ẩn tin kiểm duyệt. A trả trạng thái tin giáo trình về đang bán nếu cần chạy lại hoặc gỡ đúng hai tin demo qua chức năng của B. Không xóa dữ liệu chat chung. Dùng lại cuộc trò chuyện với tin nhắn đánh dấu lượt demo mới. Khôi phục tên, trường và ảnh gốc qua màn sửa. Nếu ban đầu trường hoặc ảnh trống, nhờ người quản trị khôi phục đúng giá trị null đã ghi nhận trên đúng tài khoản thử. Kiểm tra lại A, B và đăng xuất các thiết bị. Không reset database hoặc chạy lại migration.
+D bỏ ẩn tin kiểm duyệt. A trả trạng thái tin giáo trình về đang bán nếu cần chạy lại hoặc gỡ đúng hai tin demo qua chức năng của B. Không xóa dữ liệu chat chung. Dùng lại cuộc trò chuyện với tin nhắn đánh dấu lượt demo mới. Khôi phục tên, trường và ảnh gốc qua màn sửa. Nếu ban đầu trường trống, xóa nội dung ô Trường rồi lưu. Nếu ban đầu chưa có ảnh, nhờ người quản trị khôi phục đúng giá trị null trên tài khoản thử. Kiểm tra lại A, B và đăng xuất các thiết bị. Không reset database hoặc chạy lại migration.

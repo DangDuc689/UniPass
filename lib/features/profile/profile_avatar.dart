@@ -38,22 +38,25 @@ class ProfileAvatar extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
-          right: edit ? 0 : 4,
-          bottom: edit ? 0 : 4,
-          child: Container(
-            width: edit ? 32 : 16,
-            height: edit ? 32 : 16,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: edit ? teal : const Color(0xfffdcf4b),
-              border: Border.all(width: 2, color: Colors.white),
+        if (edit)
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: teal,
+                border: Border.all(width: 2, color: Colors.white),
+              ),
+              child: const Icon(
+                Icons.photo_camera,
+                size: 16,
+                color: Colors.white,
+              ),
             ),
-            child: edit
-                ? const Icon(Icons.photo_camera, size: 16, color: Colors.white)
-                : null,
           ),
-        ),
       ],
     );
   }

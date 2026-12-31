@@ -93,6 +93,7 @@ class ProfileService {
     Uint8List? photo,
   ) async {
     final email = _email();
+    final trimmedSchool = school.trim();
     String? path = old.path;
     if (photo != null) {
       final extension = avatarExtension(photo);
@@ -115,7 +116,7 @@ class ProfileService {
           .from('profiles')
           .update({
             'display_name': name,
-            'school': school,
+            'school': trimmedSchool.isEmpty ? null : trimmedSchool,
             if (photo != null) 'avatar_url': path,
           })
           .eq('id', userId)
@@ -132,7 +133,7 @@ class ProfileService {
     if (row['avatar_url'] != path) return read();
     return StudentProfile(
       row['display_name'],
-      row['school'],
+      row['school'] ?? '',
       email,
       path,
       photo ?? old.photo,

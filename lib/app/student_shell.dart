@@ -17,9 +17,31 @@ class StudentShell extends StatefulWidget {
 }
 
 class _StudentShellState extends State<StudentShell> {
+  static const _tabStorageKey = PageStorageKey<String>(
+    'student_shell_selected_tab',
+  );
+
   int _selectedIndex = 0;
   bool _editing = false;
-  void _select(int index) => setState(() => _selectedIndex = index);
+  bool _restoredTab = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restoredTab) return;
+    _restoredTab = true;
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: _tabStorageKey);
+    if (saved is int && saved >= 0 && saved < 4) {
+      _selectedIndex = saved;
+    }
+  }
+
+  void _select(int index) {
+    setState(() => _selectedIndex = index);
+    PageStorage.maybeOf(context)
+        ?.writeState(context, index, identifier: _tabStorageKey);
+  }
 
   @override
   Widget build(BuildContext context) {

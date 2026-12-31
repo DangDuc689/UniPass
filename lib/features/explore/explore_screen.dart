@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app/auth_gate.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../listings/data/listing_repository.dart';
+import '../listings/data/supabase_listing_repository.dart';
 import 'data/explore_repository.dart';
+import 'data/listing_explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'logic/explore_query_engine.dart';
 import 'listing_card.dart';
@@ -37,55 +42,118 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> {
   final _searchController = TextEditingController();
 
-  late ExploreRepository _repository;
+  ExploreRepository? _repository;
+  ListingRepository? _listenedListingRepo;
+  String? _activeUserId;
   List<ExploreCategory> _categories = const [];
   List<ExploreListing> _allPublicListings = const [];
   List<ExploreListing> _visibleListings = const [];
-  ExploreFilter _filter = const ExploreFilter();
+  ExploreFilter _filter = const ExploreFilter(postType: ExplorePostType.sell);
 
   bool _isLoading = false;
   String? _errorMessage;
   int _requestSequence = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _initRepository(triggerAsyncLoad: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncRepository();
   }
 
   @override
   void didUpdateWidget(covariant ExploreScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
-      _initRepository(triggerAsyncLoad: true);
+      _syncRepository(forceReload: true);
     }
   }
 
   @override
   void dispose() {
+    _detachListingListener();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _initRepository({required bool triggerAsyncLoad}) {
-    final repo = widget.repository ?? InMemoryExploreRepository();
-    _repository = repo;
+  SupabaseClient? _tryGetSupabaseClient() {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
 
-    if (repo is InMemoryExploreRepository) {
-      _categories = repo.getActiveCategoriesSync();
-      _allPublicListings = repo.getPublicListingsSync();
+  void _detachListingListener() {
+    _listenedListingRepo?.removeListener(_onListingsChanged);
+    _listenedListingRepo = null;
+  }
+
+  void _onListingsChanged() {
+    if (!mounted) return;
+    _loadData(silent: true);
+  }
+
+  void _syncRepository({bool forceReload = false}) {
+    final userId = CurrentUser.idOf(context);
+    final ExploreRepository nextRepo;
+
+    if (widget.repository != null) {
+      nextRepo = widget.repository!;
+    } else if (userId != null) {
+      final client = _tryGetSupabaseClient();
+      if (client != null) {
+        final listingRepo = SupabaseListingRepository.forClient(
+          client,
+          ownerId: userId,
+        );
+        if (_repository is ListingExploreRepository &&
+            identical(
+              (_repository as ListingExploreRepository).listingRepository,
+              listingRepo,
+            )) {
+          nextRepo = _repository!;
+        } else {
+          nextRepo = ListingExploreRepository(listingRepo);
+        }
+      } else {
+        nextRepo = _repository ?? InMemoryExploreRepository();
+      }
+    } else {
+      nextRepo = _repository ?? InMemoryExploreRepository();
+    }
+
+    final repoChanged = !identical(nextRepo, _repository);
+    final userChanged = userId != _activeUserId;
+    if (!repoChanged && !userChanged && !forceReload && _repository != null) {
+      return;
+    }
+
+    _detachListingListener();
+    _repository = nextRepo;
+    _activeUserId = userId;
+
+    if (nextRepo is ListingExploreRepository) {
+      _listenedListingRepo = nextRepo.listingRepository;
+      _listenedListingRepo!.addListener(_onListingsChanged);
+    }
+
+    if (nextRepo is InMemoryExploreRepository) {
+      _categories = nextRepo.getActiveCategoriesSync();
+      _allPublicListings = nextRepo.getPublicListingsSync();
       _visibleListings = filterAndSortListings(_allPublicListings, _filter);
       _isLoading = false;
       _errorMessage = null;
       return;
     }
 
-    if (triggerAsyncLoad) {
-      _loadData();
-    }
+    _isLoading = true;
+    _errorMessage = null;
+    _loadData(silent: true);
   }
 
   Future<void> _loadData({bool silent = false}) async {
+    final repo = _repository;
+    if (repo == null) return;
     final requestId = ++_requestSequence;
     if (!silent) {
       setState(() {
@@ -95,8 +163,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
 
     try {
-      final categories = await _repository.getActiveCategories();
-      final allPublic = await _repository.getPublicListings();
+      final categories = await repo.getActiveCategories();
+      final allPublic = await repo.getPublicListings();
       if (!mounted || requestId != _requestSequence) return;
       setState(() {
         _categories = categories;
@@ -107,6 +175,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
       });
     } catch (_) {
       if (!mounted || requestId != _requestSequence) return;
+      if (silent && _allPublicListings.isNotEmpty) {
+        return;
+      }
       setState(() {
         _isLoading = false;
         _errorMessage = 'Không thể tải danh sách tin bán. Vui lòng thử lại.';
@@ -119,6 +190,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
       _filter = nextFilter;
       _visibleListings = filterAndSortListings(_allPublicListings, _filter);
     });
+  }
+
+  void _selectPostType(ExplorePostType postType) {
+    if (_filter.postType == postType) return;
+    _applyFilterState(_filter.copyWith(postType: postType));
   }
 
   void _updateSearch(String text) {
@@ -150,7 +226,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
     _applyFilterState(
       alsoClearQuery
-          ? ExploreFilter(sortOrder: _filter.sortOrder)
+          ? ExploreFilter(
+              postType: _filter.postType,
+              sortOrder: _filter.sortOrder,
+            )
           : _filter.clearFilters(),
     );
   }
@@ -234,14 +313,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<void> _openListingDetail(ExploreListing listing) async {
+    final repo = _repository;
+    if (repo == null) return;
+    final currentUserId = CurrentUser.idOf(context);
     FocusScope.of(context).unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (context) => ListingDetailScreen(
           listingId: listing.id,
-          repository: _repository,
+          repository: repo,
           initialListing: listing,
           categories: _categories,
+          currentUserId: currentUserId,
           onOpenChat: widget.onOpenChat,
           nowProvider: widget.nowProvider,
         ),
@@ -262,6 +345,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return _buildErrorState(context);
     }
 
+    final activePostType = _filter.postType ?? ExplorePostType.sell;
+    final hasAnyInCurrentTab = _allPublicListings.any(
+      (item) => item.postType == activePostType,
+    );
+
     if (_allPublicListings.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => _loadData(silent: true),
@@ -271,10 +359,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: const EmptyState(
-                  icon: Icons.storefront_outlined,
-                  title: 'Chưa có tin bán',
-                  description: 'Giáo trình, đồ dùng và các món đồ sinh viên đăng bán sẽ xuất hiện ở đây.',
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: _buildPostTypeTabs(activePostType),
+                    ),
+                    _buildEmptyTabState(activePostType),
+                  ],
                 ),
               ),
             );
@@ -290,24 +382,95 @@ class _ExploreScreenState extends State<ExploreScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _buildSearchAndFilterRow(),
-          if (_filter.hasActiveFilters) ...[
-            const SizedBox(height: 12),
-            _buildActiveFilterChips(),
-          ] else if (_categories.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _buildQuickCategories(),
-          ],
-          const SizedBox(height: 16),
-          if (_visibleListings.isEmpty)
-            _buildNoMatchState()
+          _buildPostTypeTabs(activePostType),
+          const SizedBox(height: 12),
+          if (!hasAnyInCurrentTab)
+            _buildEmptyTabState(activePostType)
           else ...[
-            _buildResultsHeader(context),
+            _buildSearchAndFilterRow(),
+            if (_filter.hasActiveFilters) ...[
+              const SizedBox(height: 12),
+              _buildActiveFilterChips(),
+            ] else if (_categories.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _buildQuickCategories(),
+            ],
             const SizedBox(height: 16),
-            _buildListingsGrid(),
+            if (_visibleListings.isEmpty)
+              _buildNoMatchState()
+            else ...[
+              _buildResultsHeader(context),
+              const SizedBox(height: 16),
+              _buildListingsGrid(),
+            ],
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildPostTypeTabs(ExplorePostType selectedType) {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: _mintFill,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          for (final type in ExplorePostType.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: selectedType == type,
+                label: type.label,
+                child: GestureDetector(
+                  key: Key('explore_tab_${type.code}'),
+                  onTap: () => _selectPostType(type),
+                  behavior: HitTestBehavior.opaque,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selectedType == type
+                          ? _brandPrimary
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      type.label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: selectedType == type
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: selectedType == type
+                            ? Colors.white
+                            : const Color(0xFF28463F),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyTabState(ExplorePostType postType) {
+    if (postType == ExplorePostType.buy) {
+      return const EmptyState(
+        icon: Icons.manage_search_outlined,
+        title: 'Chưa có tin tìm mua',
+        description: 'Các bài đăng tìm mua giáo trình và đồ dùng của sinh viên sẽ xuất hiện ở đây.',
+      );
+    }
+    return const EmptyState(
+      icon: Icons.storefront_outlined,
+      title: 'Chưa có tin bán',
+      description: 'Giáo trình, đồ dùng và các món đồ sinh viên đăng bán sẽ xuất hiện ở đây.',
     );
   }
 
@@ -462,7 +625,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final theme = Theme.of(context);
     final headerTitle = _filter.hasQueryOrFilters
         ? '${_visibleListings.length} kết quả'
-        : 'Đang bán';
+        : '${_visibleListings.length} tin';
     final sortLabel =
         _filter.hasQueryOrFilters ||
             _filter.sortOrder != ExploreSortOrder.newest

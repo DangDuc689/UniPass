@@ -30,9 +30,50 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _saving = false;
   bool _picking = false;
   String? _error;
+  DialogRoute<bool>? _exitDialog;
+
+  // Nút quay lại và Back Android cùng kiểm tra bản nháp trước khi đóng.
+  Future<void> _exit() async {
+    if (_saving || _picking || _exitDialog != null) return;
+    final changed =
+        _name.text != widget.profile.name ||
+        _school.text != widget.profile.school ||
+        _photo != null;
+    if (changed) {
+      final dialogRoute = DialogRoute<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Bỏ thay đổi?'),
+          content: const Text('Nếu thoát, bạn sẽ mất các thay đổi chưa lưu.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Tiếp tục chỉnh sửa'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Bỏ thay đổi'),
+            ),
+          ],
+        ),
+      );
+      _exitDialog = dialogRoute;
+      final discard = await Navigator.of(context).push(dialogRoute);
+      _exitDialog = null;
+      if (!mounted || discard != true) return;
+    }
+    widget.onClose(null);
+  }
 
   @override
   void dispose() {
+    // Khi mất quyền, chỉ gỡ đúng popup của màn sửa sau khi Flutter dựng xong màn mới.
+    final dialog = _exitDialog;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
     _name.dispose();
     _school.dispose();
     super.dispose();
@@ -95,6 +136,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           controller: controller,
           initialValue: email ? widget.profile.email : null,
           readOnly: email || _saving,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           keyboardType: TextInputType.name,
           style: TextStyle(
             fontSize: 14,
@@ -104,13 +146,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ? null
               : (value) {
                   final text = value?.trim() ?? '';
-                  if (text.isEmpty) {
+                  if (controller == _name && text.isEmpty) {
                     return 'Vui lòng nhập ${label.toLowerCase()}.';
                   }
                   if (text.runes.length > limit) return 'Tối đa $limit ký tự.';
                   return null;
                 },
           decoration: InputDecoration(
+            hintText: controller == _school ? 'Không bắt buộc' : null,
             filled: true,
             fillColor: email ? const Color(0xffd6f5ed) : mint,
             suffixIcon: email ? const Icon(Icons.lock_outline, size: 18) : null,
@@ -136,16 +179,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !busy) widget.onClose(null);
+        if (!popped) _exit();
       },
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
           backgroundColor: Colors.white,
           foregroundColor: ink,
-          leading: BackButton(
-            onPressed: busy ? null : () => widget.onClose(null),
-          ),
+          leading: BackButton(onPressed: _exit),
           titleSpacing: 0,
           title: const Text(
             'Chỉnh sửa hồ sơ',

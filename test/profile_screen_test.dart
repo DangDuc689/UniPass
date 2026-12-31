@@ -109,7 +109,7 @@ void main() {
     await t.enterText(fields.first, '\u00a0\u3000');
     await t.enterText(fields.at(1), '\ufeff');
     await tap(t, 'Lưu thay đổi');
-    expect(find.textContaining('Vui lòng nhập'), findsNWidgets(2));
+    expect(find.textContaining('Vui lòng nhập'), findsOneWidget);
     await t.enterText(fields.first, '📖' * 81);
     await t.enterText(fields.at(1), 'Đ' * 121);
     await tap(t, 'Lưu thay đổi');
@@ -119,9 +119,56 @@ void main() {
     final school = 'Đ' * 120;
     await t.enterText(fields.first, ' $name ');
     await t.enterText(fields.at(1), ' $school ');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Tối đa'), findsNothing);
+    expect(profiles.saves, 0);
     await tap(t, 'Lưu thay đổi');
     expect(profiles.data.name, name);
     expect(profiles.data.school, school);
+  });
+
+  testWidgets('Chỉ sửa tên khi chưa có trường và xóa trường đã lưu', (t) async {
+    await open(t);
+    await tap(t, 'Chỉnh sửa hồ sơ');
+    await t.enterText(fields.first, 'An A');
+    await tap(t, 'Lưu thay đổi');
+    expect(profiles.data.name, 'An A');
+    expect(find.text('Chưa cập nhật trường'), findsOneWidget);
+
+    await tap(t, 'Chỉnh sửa hồ sơ');
+    await t.enterText(fields.at(1), 'HUTECH');
+    await tap(t, 'Lưu thay đổi');
+    expect(profiles.data.school, 'HUTECH');
+    await tap(t, 'Chỉnh sửa hồ sơ');
+    await t.enterText(fields.at(1), '  \u00a0 ');
+    await tap(t, 'Lưu thay đổi');
+    expect(profiles.data.school, isEmpty);
+    expect(find.text('Chưa cập nhật trường'), findsOneWidget);
+  });
+
+  testWidgets('Back và nút quay lại chỉ hỏi khi còn bản nháp', (t) async {
+    await open(t);
+    await tap(t, 'Chỉnh sửa hồ sơ');
+    await t.enterText(fields.first, 'An mới');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Bỏ thay đổi?'), findsOneWidget);
+    await tap(t, 'Tiếp tục chỉnh sửa');
+    expect(find.text('An mới'), findsOneWidget);
+    await t.enterText(fields.first, 'An');
+    await t.enterText(fields.at(1), 'HUTECH');
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Bỏ thay đổi?'), findsOneWidget);
+    await tap(t, 'Bỏ thay đổi');
+    expect(find.text('Chưa cập nhật trường'), findsOneWidget);
+    expect(profiles.saves, 0);
+
+    await tap(t, 'Chỉnh sửa hồ sơ');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Bỏ thay đổi?'), findsNothing);
+    expect(fields, findsNothing);
   });
 
   testWidgets(
@@ -170,8 +217,12 @@ void main() {
 
       await resume();
       expect(find.text('Bản nháp'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Bỏ thay đổi?'), findsOneWidget);
       access.locked = true;
       await resume();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.textContaining('bị khóa'), findsOneWidget);
       expect(fields, findsNothing);
     },
@@ -184,6 +235,19 @@ void main() {
     await open(t);
     profiles.offline = false;
     await tap(t, 'Thử lại');
+    expect(find.text('+ Đăng tin'), findsNothing);
+    expect(find.text('UniPass', findRichText: true), findsNothing);
+    expect(find.image(const AssetImage('assets/auth/logo.png')), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color ==
+                const Color(0xfffdcf4b),
+      ),
+      findsNothing,
+    );
     expect(find.text('Chưa cập nhật trường'), findsOneWidget);
     expect(find.text('test@example.com'), findsOneWidget);
     await tap(t, 'Tin của tôi');
@@ -195,7 +259,7 @@ void main() {
   });
 
   testWidgets(
-    'Email chỉ đọc, từ chối dữ liệu trống, giữ bản nháp khi lỗi và lưu lại',
+    'Email chỉ đọc, từ chối tên trống, giữ bản nháp khi lỗi và lưu lại',
     (t) async {
       t.view.physicalSize = const Size(360, 560);
       t.view.devicePixelRatio = 1;
@@ -206,8 +270,10 @@ void main() {
       await t.enterText(fields.first, '   ');
       await tap(t, 'Lưu thay đổi');
       expect(profiles.saves, 0);
-      expect(find.textContaining('Vui lòng nhập'), findsNWidgets(2));
+      expect(find.textContaining('Vui lòng nhập'), findsOneWidget);
       await t.enterText(fields.first, '  An A ');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Vui lòng nhập'), findsNothing);
       await t.enterText(fields.at(1), 'HUTECH');
       profiles.offline = true;
       await tap(t, 'Lưu thay đổi');
@@ -242,7 +308,13 @@ void main() {
       await tap(t, 'Đổi ảnh đại diện');
       await tap(t, 'Đổi ảnh đại diện');
       expect(find.byType(Image), findsOneWidget);
-      await t.enterText(fields.at(1), 'Trường A');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Bỏ thay đổi?'), findsOneWidget);
+      await tap(t, 'Tiếp tục chỉnh sửa');
+      expect(find.byType(Image), findsOneWidget);
+      expect(closed, isFalse);
+      expect(profiles.saves, 0);
       profiles.delay = Completer();
       await tap(t, 'Lưu thay đổi');
       expect(
@@ -253,6 +325,7 @@ void main() {
       profiles.delay!.complete();
       await t.pumpAndSettle();
       expect(profiles.data.photo, bytes);
+      expect(profiles.data.school, isEmpty);
       expect(closed, isFalse);
       expect(t.takeException(), isNull);
     },

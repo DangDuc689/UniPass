@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/listing_repository.dart';
+import 'data/supabase_listing_repository.dart';
 import 'logic/listing_form_validator.dart';
 import 'models/listing_models.dart';
 import 'services/listing_image_uploader.dart';
@@ -40,6 +42,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   late final ListingRepository _repository;
   late final ListingGalleryPicker _galleryPicker;
   late final ListingImageUploader _imageUploader;
+  late final List<ListingCategoryOption> _categories;
 
   late ListingPostType _postType;
   late final TextEditingController _titleController;
@@ -69,9 +72,14 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     super.initState();
     _repository = widget.repository ?? ListingsServiceLocator.repository;
     _galleryPicker = widget.galleryPicker ?? DeviceListingGalleryPicker();
-    _imageUploader = widget.imageUploader ?? MockListingImageUploader();
+    _imageUploader =
+        widget.imageUploader ??
+        (_repository is SupabaseListingRepository
+            ? DeferredListingImageUploader()
+            : MockListingImageUploader());
 
     final existing = widget.existingListing;
+    _categories = _buildEffectiveCategories(existing?.categoryId);
     if (existing != null) {
       _postType = existing.postType;
       _titleController = TextEditingController(text: existing.title);
@@ -94,20 +102,52 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
             uploadedUrl: existing.imageUrls[i],
           ),
       ];
+      _hydrateExistingPhotoBytes();
     } else {
       _postType = ListingPostType.sell;
       _titleController = TextEditingController();
       _priceController = TextEditingController();
       _descriptionController = TextEditingController();
-      _selectedCategoryId = widget.categories.firstOrNull?.id;
+      _selectedCategoryId = _categories.firstOrNull?.id;
       _selectedCondition = ListingCondition.likeNew;
       _photos = [];
     }
   }
 
+  List<ListingCategoryOption> _buildEffectiveCategories(
+    String? existingCategoryId,
+  ) {
+    final list = List<ListingCategoryOption>.from(widget.categories);
+    if (existingCategoryId != null &&
+        existingCategoryId.isNotEmpty &&
+        !list.any((item) => item.id == existingCategoryId)) {
+      list.add(
+        ListingCategoryOption(
+          id: existingCategoryId,
+          label: listingCategoryLabel(existingCategoryId),
+        ),
+      );
+    }
+    return list;
+  }
+
+  Future<void> _hydrateExistingPhotoBytes() async {
+    for (final photo in List<ListingFormPhoto>.from(_photos)) {
+      final url = photo.uploadedUrl;
+      if (photo.bytes != null || url == null || url.isEmpty) continue;
+      final loaded = await _repository.loadListingImage(url);
+      if (!mounted || loaded == null || loaded.isEmpty) continue;
+      final index = _photos.indexWhere((item) => item.id == photo.id);
+      if (index == -1) continue;
+      setState(() {
+        _photos[index] = _photos[index].copyWith(bytes: loaded);
+      });
+    }
+  }
+
   String? _resolveInitialCategoryId(String categoryId) {
-    final exists = widget.categories.any((item) => item.id == categoryId);
-    return exists ? categoryId : widget.categories.firstOrNull?.id;
+    final exists = _categories.any((item) => item.id == categoryId);
+    return exists ? categoryId : _categories.firstOrNull?.id;
   }
 
   String _labelFromUrl(String url, {required int index}) {
@@ -371,13 +411,23 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       }
 
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final confirmationMessage = _isCreateMode
+          ? 'Đã đăng tin "${savedListing.title}".'
+          : 'Đã cập nhật tin "${savedListing.title}".';
       Navigator.of(context).pop(savedListing);
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(confirmationMessage)));
     } on ListingException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(error.message)));
-    } catch (_) {
+    } catch (error, stackTrace) {
+      if (kDebugMode) {
+        debugPrint('ListingFormScreen submit error: $error\n$stackTrace');
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -488,13 +538,11 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                         ListingDropdownField<String>(
                           label: 'Danh mục',
                           value: _selectedCategoryId,
-                          items: widget.categories
+                          items: _categories
                               .map((category) => category.id)
                               .toList(),
-                          itemLabelBuilder: (id) => listingCategoryLabel(
-                            id,
-                            categories: widget.categories,
-                          ),
+                          itemLabelBuilder: (id) =>
+                              listingCategoryLabel(id, categories: _categories),
                           hintText: 'Chọn danh mục',
                           errorText: _categoryError,
                           onChanged: _isSubmitting

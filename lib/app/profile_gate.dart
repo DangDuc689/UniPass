@@ -26,6 +26,8 @@ class ProfileGate extends StatefulWidget {
 }
 
 class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
+  // Giữ trạng thái tab sinh viên trong cùng phiên khi kiểm tra lại quyền lúc quay lại app.
+  final PageStorageBucket _studentBucket = PageStorageBucket();
   Future<Map<String, dynamic>?>? _request;
   Timer? _expiry;
 
@@ -70,7 +72,10 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     children: [
       Offstage(
         offstage: cover != null,
-        child: ExcludeFocus(excluding: cover != null, child: widget.student),
+        child: ExcludeFocus(
+          excluding: cover != null,
+          child: PageStorage(bucket: _studentBucket, child: widget.student),
+        ),
       ),
       ?cover,
     ],
