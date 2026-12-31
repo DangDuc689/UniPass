@@ -41,6 +41,8 @@ class AuthGate extends StatelessWidget {
       stream: service.changes,
       builder: (context, snapshot) {
         Future<void> signOut() async {
+          final confirmed = await _confirmSignOut(context);
+          if (!confirmed || !context.mounted || service.session == null) return;
           final messenger = ScaffoldMessenger.of(context);
           messenger.clearSnackBars();
           try {
@@ -104,6 +106,36 @@ class AuthGate extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<bool> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Đăng xuất?'),
+          content: const Text(
+            'Bạn có chắc muốn đăng xuất khỏi tài khoản trên thiết bị này?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+              ),
+              child: const Text('Đăng xuất'),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
   }
 }
 

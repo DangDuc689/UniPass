@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_gate.dart';
+import '../chat/conversation_screen.dart';
+import '../chat/data/chat_repository.dart';
+import '../chat/data/supabase_chat_repository.dart';
+import '../chat/models/chat_models.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
@@ -28,6 +33,7 @@ class ListingDetailScreen extends StatefulWidget {
     this.categories = const [],
     this.currentUserId,
     this.onOpenChat,
+    this.chatRepository,
     this.nowProvider,
   });
 
@@ -37,6 +43,7 @@ class ListingDetailScreen extends StatefulWidget {
   final List<ExploreCategory> categories;
   final String? currentUserId;
   final ExploreChatLauncher? onOpenChat;
+  final ChatRepository? chatRepository;
   final DateTime Function()? nowProvider;
 
   @override
@@ -49,6 +56,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   ExploreListing? _listing;
   List<ExploreCategory> _categories = const [];
   bool _isLoading = false;
+  bool _isOpeningChat = false;
   bool _hasResolvedOnce = false;
   String? _errorMessage;
   int _currentImageIndex = 0;
@@ -125,12 +133,35 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
   }
 
+  String? _resolveCurrentUserId(BuildContext context) {
+    return widget.currentUserId ??
+        widget.chatRepository?.currentUserId ??
+        CurrentUser.idOf(context);
+  }
+
   bool _isOwnListing(BuildContext context, ExploreListing listing) {
-    final effectiveUserId = widget.currentUserId ?? CurrentUser.idOf(context);
+    final effectiveUserId = _resolveCurrentUserId(context);
     return effectiveUserId != null && effectiveUserId == listing.sellerId;
   }
 
-  void _handleOpenChat(ExploreListing listing) {
+  ChatRepository? _resolveChatRepository(BuildContext context) {
+    if (widget.chatRepository != null) return widget.chatRepository;
+    final userId = _resolveCurrentUserId(context);
+    if (userId == null || userId.isEmpty) return null;
+    try {
+      return SupabaseChatRepository.forClient(
+        Supabase.instance.client,
+        userId: userId,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _handleOpenChat(
+    BuildContext context,
+    ExploreListing listing,
+  ) async {
     if (_isOwnListing(context, listing)) {
       return;
     }
@@ -148,16 +179,74 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Đã sẵn sàng nhắn tin cho ${listing.sellerName} về "${listing.title}" '
-            '(chờ nối màn trò chuyện ở Issue #6).',
+    final currentUserId = _resolveCurrentUserId(context);
+    if (currentUserId != null && currentUserId == listing.sellerId) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bạn không thể nhắn tin cho tin đăng của chính mình.',
+            ),
+          ),
+        );
+      return;
+    }
+
+    final chatRepo = _resolveChatRepository(context);
+    if (chatRepo == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Vui lòng đăng nhập để nhắn tin cho ${listing.sellerName} về "${listing.title}".',
+            ),
+          ),
+        );
+      return;
+    }
+
+    if (_isOpeningChat) return;
+    setState(() => _isOpeningChat = true);
+    try {
+      final conversation = await chatRepo.openOrCreateConversation(
+        ChatStartRequest(
+          listingId: listing.id,
+          sellerId: listing.sellerId,
+          listingTitle: listing.title,
+          listingPrice: listing.price,
+          listingCoverPath: listing.coverImageUrl,
+          sellerName: listing.sellerName,
+          sellerSchool: listing.sellerSchool,
+        ),
+      );
+      if (!context.mounted) return;
+      setState(() => _isOpeningChat = false);
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ConversationScreen(
+            conversation: conversation,
+            repository: chatRepo,
+            nowProvider: widget.nowProvider,
           ),
         ),
       );
+    } catch (error) {
+      if (!context.mounted) return;
+      setState(() => _isOpeningChat = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ChatException
+                  ? error.message
+                  : 'Không thể mở cuộc trò chuyện. Vui lòng thử lại.',
+            ),
+          ),
+        );
+    }
   }
 
   @override
@@ -406,8 +495,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 )
               : FilledButton.icon(
                   key: const Key('detail_message_button'),
-                  onPressed: () => _handleOpenChat(listing),
-                  icon: const Icon(Icons.chat_bubble_outline),
+                  onPressed: _isOpeningChat
+                      ? null
+                      : () => _handleOpenChat(context, listing),
+                  icon: _isOpeningChat
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.chat_bubble_outline),
                   label: const Text(
                     'Nhắn tin',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
