@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>UniPass cần quyền truy cập thư viện ảnh để bạn chọn ảnh sản phẩm khi đăng tin.</string>
+	<string>UniPass cần quyền truy cập thư viện ảnh để bạn chọn ảnh đại diện hoặc ảnh sản phẩm khi đăng tin.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

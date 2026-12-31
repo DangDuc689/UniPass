@@ -66,6 +66,21 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  // Mở thư viện ảnh làm app tạm rời foreground. Giữ bản nháp nhưng
+  // che và vô hiệu hóa màn hình cho tới khi xác minh lại quyền.
+  Widget _student({Widget? cover}) => Stack(
+    children: [
+      Offstage(
+        offstage: cover != null,
+        child: ExcludeFocus(
+          excluding: cover != null,
+          child: PageStorage(bucket: _studentBucket, child: widget.student),
+        ),
+      ),
+      ?cover,
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
@@ -78,9 +93,15 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
           );
         }
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
+          const loading = Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
+          final previous = snapshot.data;
+          if (previous?['role'] == 'student' &&
+              previous?['is_locked'] == false) {
+            return _student(cover: loading);
+          }
+          return loading;
         }
         if (snapshot.hasError) {
           return _notice(
@@ -100,7 +121,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
         }
         switch (profile['role']) {
           case 'student':
-            return PageStorage(bucket: _studentBucket, child: widget.student);
+            return _student();
           case 'admin':
             return widget.adminBuilder(context);
           default:
