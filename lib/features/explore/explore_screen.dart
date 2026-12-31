@@ -310,6 +310,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
       );
     }
 
+    final hasHiddenCategoryFilter =
+        _filter.categoryId != null &&
+        !_categories.any((c) => c.id == _filter.categoryId);
+    final showSecondaryFilterBar =
+        _filter.hasPriceFilter || hasHiddenCategoryFilter;
+
     return RefreshIndicator(
       onRefresh: () => _loadData(silent: true),
       child: ListView(
@@ -318,12 +324,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _buildSearchAndFilterRow(),
-          if (_filter.hasActiveFilters) ...[
-            const SizedBox(height: 12),
-            _buildActiveFilterChips(),
-          ] else if (_categories.isNotEmpty) ...[
+          if (_categories.isNotEmpty) ...[
             const SizedBox(height: 16),
             _buildQuickCategories(),
+          ],
+          if (showSecondaryFilterBar) ...[
+            const SizedBox(height: 12),
+            _buildActiveFilterChips(
+              includeCategoryChip: hasHiddenCategoryFilter,
+            ),
           ],
           const SizedBox(height: 16),
           if (_visibleListings.isEmpty)
@@ -423,18 +432,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildQuickCategories() {
-    // Hiển thị các danh mục đang hoạt động theo bố cục thẻ pastel của màn 01.
+    // Giữ cố định hàng danh mục kèm mục "Tất cả" để chuyển đổi mượt không nhảy bố cục.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i < _categories.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            _QuickCategoryTile(
-              category: _categories[i],
-              selected: _filter.categoryId == _categories[i].id,
-              onTap: () => _toggleQuickCategory(_categories[i].id),
+          _QuickCategoryTile(
+            key: const Key('explore_category_all'),
+            label: 'Tất cả',
+            icon: Icons.grid_view_rounded,
+            background: const Color(0xFFE8F3F0),
+            selected: _filter.categoryId == null,
+            onTap: _clearCategoryFilter,
+          ),
+          for (final category in _categories) ...[
+            const SizedBox(width: 12),
+            _QuickCategoryTile.fromCategory(
+              key: ValueKey('explore_category_${category.id}'),
+              category: category,
+              selected: _filter.categoryId == category.id,
+              onTap: () => _toggleQuickCategory(category.id),
             ),
           ],
         ],
@@ -442,12 +460,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _buildActiveFilterChips() {
+  Widget _buildActiveFilterChips({bool includeCategoryChip = false}) {
     final priceLabel = formatPriceRangeChipLabel(
       minPrice: _filter.minPrice,
       maxPrice: _filter.maxPrice,
     );
-    final categoryLabel = _filter.categoryId != null
+    final categoryLabel = includeCategoryChip && _filter.categoryId != null
         ? resolveCategoryLabel(_filter.categoryId!, _categories)
         : null;
 
@@ -723,23 +741,44 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
 class _QuickCategoryTile extends StatelessWidget {
   const _QuickCategoryTile({
-    required this.category,
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.background,
     required this.selected,
     required this.onTap,
   });
 
-  final ExploreCategory category;
+  factory _QuickCategoryTile.fromCategory({
+    Key? key,
+    required ExploreCategory category,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final style = _categoryVisual(category.id);
+    return _QuickCategoryTile(
+      key: key,
+      label: category.label,
+      icon: style.icon,
+      background: style.background,
+      selected: selected,
+      onTap: onTap,
+    );
+  }
+
+  final String label;
+  final IconData icon;
+  final Color background;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final style = _categoryVisual(category.id);
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
     return Semantics(
       button: true,
       selected: selected,
-      label: category.label,
+      label: label,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
@@ -748,21 +787,24 @@ class _QuickCategoryTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: style.background,
+                  color: selected ? _brandPrimary : background,
                   borderRadius: BorderRadius.circular(16),
-                  border: selected
-                      ? Border.all(color: _brandPrimary, width: 2)
-                      : null,
                 ),
-                child: Icon(style.icon, color: _brandPrimary, size: 28),
+                child: Icon(
+                  icon,
+                  color: selected ? Colors.white : _brandPrimary,
+                  size: 28,
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
-                category.label,
+                label,
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
@@ -778,7 +820,9 @@ class _QuickCategoryTile extends StatelessWidget {
     );
   }
 
-  ({IconData icon, Color background}) _categoryVisual(String categoryId) {
+  static ({IconData icon, Color background}) _categoryVisual(
+    String categoryId,
+  ) {
     return switch (categoryId) {
       'textbooks' => (
         icon: Icons.menu_book_rounded,

@@ -313,6 +313,7 @@ void main() {
       expect(find.text('Giáo trình Giải tích 1'), findsOneWidget);
       expect(find.text('Giáo trình Giải tích 2'), findsNothing);
       expect(find.text('Bài tập Giải tích nâng cao'), findsNothing);
+      expect(find.byTooltip('Xóa lọc danh mục'), findsNothing);
       expect(find.text('70.000 – 150.000 đ'), findsOneWidget);
       expect(
         find.byKey(const Key('explore_filter_active_dot')),
@@ -324,6 +325,72 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('3 kết quả'), findsOneWidget);
       expect(find.byKey(const Key('explore_filter_active_dot')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Giữ cố định hàng ô danh mục khi lọc, chọn lại hoặc bấm Tất cả để bỏ lọc và chỉ hiện chip phụ khi lọc giá',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ExploreScreen(
+              repository: InMemoryExploreRepository(referenceTime: fixedNow),
+              nowProvider: () => fixedNow,
+            ),
+          ),
+        ),
+      );
+
+      final allTile = find.byKey(const Key('explore_category_all'));
+      final textbooksTile = find.byKey(
+        const ValueKey('explore_category_textbooks'),
+      );
+      final electronicsTile = find.byKey(
+        const ValueKey('explore_category_electronics'),
+      );
+
+      expect(allTile, findsOneWidget);
+      expect(textbooksTile, findsOneWidget);
+      expect(electronicsTile, findsOneWidget);
+      expect(
+        find.byKey(const Key('explore_clear_filters_button')),
+        findsNothing,
+      );
+
+      // Chọn Giáo trình -> giữ nguyên hàng ô danh mục, không hiện thanh chip phụ.
+      await tester.tap(textbooksTile);
+      await tester.pumpAndSettle();
+      expect(allTile, findsOneWidget);
+      expect(electronicsTile, findsOneWidget);
+      expect(
+        find.byKey(const Key('explore_clear_filters_button')),
+        findsNothing,
+      );
+      expect(find.text('3 kết quả'), findsOneWidget);
+
+      // Chuyển thẳng sang Đồ điện tử mà không cần xóa bộ lọc trước.
+      await tester.tap(electronicsTile);
+      await tester.pumpAndSettle();
+      expect(find.text('1 kết quả'), findsOneWidget);
+      expect(find.text('Tai nghe Sony'), findsOneWidget);
+
+      // Bấm lại vào chính ô Đồ điện tử -> tự bỏ lọc về Tất cả.
+      await tester.tap(electronicsTile);
+      await tester.pumpAndSettle();
+      expect(find.text('Đang bán'), findsOneWidget);
+      expect(find.byType(ListingCard), findsNWidgets(6));
+
+      // Chọn lại Giáo trình rồi bấm ô Tất cả -> bỏ lọc về danh sách ban đầu.
+      await tester.tap(textbooksTile);
+      await tester.pumpAndSettle();
+      expect(find.text('3 kết quả'), findsOneWidget);
+      await tester.tap(allTile);
+      await tester.pumpAndSettle();
+      expect(find.text('Đang bán'), findsOneWidget);
+      expect(find.byType(ListingCard), findsNWidgets(6));
     },
   );
 
