@@ -530,7 +530,7 @@ void main() {
     expect(find.text('Minh Anh'), findsOneWidget);
     expect(find.text('Giáo trình Giải tích 1'), findsOneWidget);
 
-    // Chủ tin xem tin của mình -> nút Nhắn tin bị khóa.
+    // Chủ tin xem tin của mình -> ẩn nút Nhắn tin và hiện thông báo tin của bạn.
     await tester.pumpWidget(
       MaterialApp(
         key: const ValueKey('seller_detail_app'),
@@ -544,11 +544,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Đây là tin đăng của bạn'), findsOneWidget);
-    final button = tester.widget<FilledButton>(
-      find.byKey(const Key('detail_message_button')),
-    );
-    expect(button.onPressed, isNull);
+    expect(find.byKey(const Key('detail_message_button')), findsNothing);
+    expect(find.byKey(const Key('detail_own_listing_notice')), findsOneWidget);
+    expect(find.text('Đây là tin do bạn đăng'), findsOneWidget);
   });
 
   testWidgets('Badge số tin chưa đọc tăng theo thời gian thực và tắt khi đọc', (

@@ -4,6 +4,8 @@
 
 UniPass dùng Supabase Auth cho đăng ký và đăng nhập bằng email. Nếu dự án yêu cầu xác nhận email, mở liên kết trong thư rồi quay lại ứng dụng để đăng nhập. Sau khi kiểm tra hồ sơ, ứng dụng mở bốn tab sinh viên hoặc màn quản trị theo vai trò. Tài khoản bị khóa không vào được ứng dụng. Nhấn biểu tượng đăng xuất trên thanh tiêu đề để thoát trên thiết bị này.
 
+Trong tab **Hồ sơ**, sinh viên có thể đổi tên hiển thị, trường, ảnh đại diện và đăng xuất. Xem [hướng dẫn chuẩn bị và nghiệm thu demo](docs/DEMO.md).
+
 ## Chạy lần đầu
 
 Dự án được tạo bằng Flutter 3.50.1 stable và Dart 3.14.0. Cần Android SDK và máy ảo hoặc điện thoại Android. Để chạy iOS, dùng máy Mac có Xcode.

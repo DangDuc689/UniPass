@@ -10,11 +10,18 @@ import '../features/chat/models/chat_models.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/listings/my_listings_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/profile/profile_service.dart';
 import 'auth_gate.dart';
 
 class StudentShell extends StatefulWidget {
-  const StudentShell({super.key, this.onSignOut, this.chatRepository});
+  const StudentShell({
+    super.key,
+    this.onSignOut,
+    this.userId,
+    this.chatRepository,
+  });
 
+  final String? userId;
   final VoidCallback? onSignOut;
   final ChatRepository? chatRepository;
 
@@ -24,7 +31,13 @@ class StudentShell extends StatefulWidget {
 
 class _StudentShellState extends State<StudentShell>
     with WidgetsBindingObserver {
+  static const _tabStorageKey = PageStorageKey<String>(
+    'student_shell_selected_tab',
+  );
+
   int _selectedIndex = 0;
+  bool _editing = false;
+  bool _restoredTab = false;
   int _unreadCount = 0;
   ChatRepository? _chatRepository;
   StreamSubscription<List<ChatConversation>>? _unreadSub;
@@ -38,6 +51,14 @@ class _StudentShellState extends State<StudentShell>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_restoredTab) {
+      _restoredTab = true;
+      final saved = PageStorage.maybeOf(context)
+          ?.readState(context, identifier: _tabStorageKey);
+      if (saved is int && saved >= 0 && saved < 4) {
+        _selectedIndex = saved;
+      }
+    }
     final nextRepo = _resolveChatRepository(context);
     if (!identical(nextRepo, _chatRepository)) {
       _bindUnreadWatcher(nextRepo);
@@ -127,28 +148,37 @@ class _StudentShellState extends State<StudentShell>
     );
   }
 
+  void _select(int index) {
+    setState(() => _selectedIndex = index);
+    PageStorage.maybeOf(context)
+        ?.writeState(context, index, identifier: _tabStorageKey);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        actions: [
-          if (widget.onSignOut != null)
-            IconButton(
-              tooltip: 'Đăng xuất',
-              icon: const Icon(Icons.logout),
-              onPressed: widget.onSignOut,
+      backgroundColor: _selectedIndex == 3 ? Colors.white : null,
+      appBar: _selectedIndex == 3
+          ? null
+          : AppBar(
+              actions: [
+                if (widget.onSignOut != null)
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    icon: const Icon(Icons.logout),
+                    onPressed: widget.onSignOut,
+                  ),
+              ],
+              centerTitle: false,
+              title: Text(
+                'UniPass',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-        ],
-        centerTitle: false,
-        title: Text(
-          'UniPass',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
       body: SafeArea(
         child: IndexedStack(
           index: _selectedIndex,
@@ -156,37 +186,52 @@ class _StudentShellState extends State<StudentShell>
             const ExploreScreen(),
             const MyListingsScreen(),
             InboxScreen(repository: widget.chatRepository),
-            const ProfileScreen(),
+            if (_selectedIndex == 3)
+              ProfileScreen(
+                service: widget.userId == null
+                    ? null
+                    : ProfileService(widget.userId!),
+                onTab: _select,
+                onSignOut: widget.onSignOut,
+                onEditing: (value) => setState(() => _editing = value),
+              )
+            else
+              const SizedBox.shrink(),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'Khám phá',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.sell_outlined),
-            selectedIcon: Icon(Icons.sell),
-            label: 'Tin của tôi',
-          ),
-          NavigationDestination(
-            icon: _buildChatNavIcon(Icons.chat_bubble_outline),
-            selectedIcon: _buildChatNavIcon(Icons.chat_bubble),
-            label: 'Tin nhắn',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Hồ sơ',
-          ),
-        ],
-      ),
+      bottomNavigationBar: _editing
+          ? null
+          : NavigationBar(
+              backgroundColor: _selectedIndex == 3 ? Colors.white : null,
+              indicatorColor: _selectedIndex == 3
+                  ? const Color(0xff9ef3da)
+                  : null,
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _select,
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.storefront_outlined),
+                  selectedIcon: Icon(Icons.storefront),
+                  label: 'Khám phá',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.sell_outlined),
+                  selectedIcon: Icon(Icons.sell),
+                  label: 'Tin của tôi',
+                ),
+                NavigationDestination(
+                  icon: _buildChatNavIcon(Icons.chat_bubble_outline),
+                  selectedIcon: _buildChatNavIcon(Icons.chat_bubble),
+                  label: 'Tin nhắn',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Hồ sơ',
+                ),
+              ],
+            ),
     );
   }
 }

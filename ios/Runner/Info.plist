@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>UniPass cần quyền truy cập thư viện ảnh để bạn đăng tin và gửi ảnh trong trò chuyện.</string>
+	<string>UniPass cần quyền truy cập thư viện ảnh để bạn chọn ảnh đại diện, ảnh sản phẩm khi đăng tin và gửi ảnh trong trò chuyện.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
