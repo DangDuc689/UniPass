@@ -146,7 +146,28 @@ void main() {
     expect(find.byType(StudentShell), findsNothing);
     await tester.tap(find.byTooltip('Đăng xuất'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Đăng xuất?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
+    await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(2));
+  });
+
+  testWidgets('Hủy xác nhận đăng xuất thì vẫn giữ phiên đăng nhập', (
+    tester,
+  ) async {
+    await openSession(tester);
+    expect(find.byType(StudentShell), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Hủy'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(StudentShell), findsOneWidget);
+    expect(auth.session, isNotNull);
   });
 
   testWidgets(
@@ -303,6 +324,9 @@ void main() {
     expect(find.byType(StudentShell), findsOneWidget);
     expect(CurrentUser.idOf(tester.element(find.byType(StudentShell))), 'test');
     await tap(find.byTooltip('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
     await tester.pumpAndSettle();
     expect(fields, findsNWidgets(2));
     expect(find.byType(StudentShell), findsNothing);
