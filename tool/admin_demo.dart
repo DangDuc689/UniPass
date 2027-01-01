@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unipass/features/admin/admin_screen.dart';
 import 'package:unipass/features/admin/data/admin_repository.dart';
 import 'package:unipass/features/categories/data/category_repository.dart';
+import 'package:unipass/features/reports/listing_report.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -18,6 +19,78 @@ void main() => runApp(
 class DemoAdminRepository implements AdminRepository {
   @override
   final categories = InMemoryCategoryRepository();
+
+  final _reports =
+      <
+        ({
+          String listingId,
+          ReportDetail detail,
+          ReportStatus status,
+          DateTime time,
+        })
+      >[];
+
+  DemoAdminRepository() {
+    addReport('headphones', ReportReason.wrongCategory);
+    addReport('ticket', ReportReason.spam);
+    addReport('ticket', ReportReason.fraud, 'Yêu cầu chuyển khoản trước.');
+  }
+
+  void addReport(String listingId, ReportReason reason, [String? note]) {
+    _reports.insert(0, (
+      listingId: listingId,
+      detail: (reason: reason, note: note),
+      status: ReportStatus.pending,
+      time: DateTime.now(),
+    ));
+  }
+
+  @override
+  Future<List<ReportGroup>> getReports(
+    ReportStatus status, {
+    DateTime? since,
+    String? listingId,
+  }) async {
+    final groups = <String, List<ReportDetail>>{};
+    for (final report in _reports) {
+      if (report.status != status ||
+          (since != null && report.time.isBefore(since)) ||
+          (listingId != null && report.listingId != listingId)) {
+        continue;
+      }
+      (groups[report.listingId] ??= []).add(report.detail);
+    }
+    return [
+      for (final group in groups.entries)
+        ReportGroup(
+          _listings.firstWhere((item) => item.id == group.key),
+          group.value,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> processReports(String listingId, {required bool hide}) async {
+    if ((await getReports(
+      ReportStatus.pending,
+      listingId: listingId,
+    )).isEmpty) {
+      throw StateError('Không có báo cáo chờ xử lý.');
+    }
+    if (hide) await setHidden(listingId, true);
+    for (var i = 0; i < _reports.length; i++) {
+      final report = _reports[i];
+      if (report.listingId == listingId &&
+          report.status == ReportStatus.pending) {
+        _reports[i] = (
+          listingId: listingId,
+          detail: report.detail,
+          status: hide ? ReportStatus.resolved : ReportStatus.dismissed,
+          time: DateTime.now(),
+        );
+      }
+    }
+  }
 
   final _listings = <AdminListing>[
     const AdminListing(

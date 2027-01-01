@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../categories/widgets/category_theme.dart';
 import '../data/admin_repository.dart';
 import 'entry_photo.dart';
+import 'status_filters.dart';
 
 /// Danh sách tin và tài khoản theo màn Stitch 19, 20.
 class ModerationTab extends StatefulWidget {
@@ -315,36 +316,10 @@ class _ModerationTabState extends State<ModerationTab> {
             ),
           ),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              spacing: 8,
-              children: [
-                for (var i = 0; i < labels.length; i++)
-                  ChoiceChip(
-                    label: Text(labels[i]),
-                    selected: _filter == i,
-                    showCheckmark: false,
-                    selectedColor: mint,
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: _filter == i ? mint : const Color(0xffdbe6e2),
-                    ),
-                    shape: const StadiumBorder(),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    labelStyle: TextStyle(
-                      color: _filter == i ? evergreen : muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onSelected: (_) => setState(() => _filter = i),
-                  ),
-              ],
-            ),
-          ),
+        StatusFilters(
+          options: labels.asMap(),
+          selected: _filter,
+          onSelected: (value) => setState(() => _filter = value),
         ),
         if (_saving) const LinearProgressIndicator(minHeight: 2),
         Expanded(

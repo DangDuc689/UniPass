@@ -4,6 +4,7 @@ import '../categories/category_admin_tab.dart';
 import '../categories/widgets/category_theme.dart';
 import 'data/admin_repository.dart';
 import 'widgets/moderation_tab.dart';
+import 'widgets/reports_tab.dart';
 
 /// Không giữ hộp thoại hoặc biểu mẫu quản trị trên màn hình sau khi mất quyền.
 class AdminScreen extends StatefulWidget {
@@ -43,14 +44,22 @@ class _AdminScreenState extends State<AdminScreen> {
   );
 }
 
-class _Workspace extends StatelessWidget {
+class _Workspace extends StatefulWidget {
   const _Workspace({required this.repository, required this.onSignOut});
   final AdminRepository repository;
   final VoidCallback onSignOut;
 
   @override
+  State<_Workspace> createState() => _WorkspaceState();
+}
+
+class _WorkspaceState extends State<_Workspace> {
+  int _listingRevision = 0;
+  AdminRepository get repository => widget.repository;
+
+  @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       body: SafeArea(
         child: Column(
@@ -101,18 +110,20 @@ class _Workspace extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Đăng xuất',
-                    onPressed: onSignOut,
+                    onPressed: widget.onSignOut,
                     icon: const Icon(Icons.logout_rounded, color: muted),
                   ),
                 ],
               ),
             ),
             const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               labelColor: evergreen,
               indicatorColor: evergreen,
               dividerColor: Color(0xffe4ece9),
               unselectedLabelColor: muted,
-              labelPadding: EdgeInsets.symmetric(horizontal: 4),
+              labelPadding: EdgeInsets.symmetric(horizontal: 12),
               labelStyle: TextStyle(
                 fontFamily: 'BeVietnamPro',
                 fontWeight: FontWeight.w600,
@@ -120,6 +131,7 @@ class _Workspace extends StatelessWidget {
               ),
               tabs: [
                 Tab(text: 'Tin đăng'),
+                Tab(text: 'Báo cáo'),
                 Tab(text: 'Tài khoản'),
                 Tab(text: 'Danh mục'),
               ],
@@ -127,7 +139,15 @@ class _Workspace extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  ModerationTab(repository: repository, accounts: false),
+                  ModerationTab(
+                    key: ValueKey(_listingRevision),
+                    repository: repository,
+                    accounts: false,
+                  ),
+                  ReportsTab(
+                    repository: repository,
+                    onHidden: () => setState(() => _listingRevision++),
+                  ),
                   ModerationTab(repository: repository, accounts: true),
                   CategoryAdminTab(repository: repository.categories),
                 ],
