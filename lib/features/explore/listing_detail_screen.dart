@@ -216,6 +216,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           sellerId: listing.sellerId,
           listingTitle: listing.title,
           listingPrice: listing.price,
+          listingPostType: ChatPostType.fromCode(listing.postType.code),
           listingCoverPath: listing.coverImageUrl,
           sellerName: listing.sellerName,
           sellerSchool: listing.sellerSchool,

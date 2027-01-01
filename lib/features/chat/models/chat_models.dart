@@ -312,6 +312,7 @@ class ChatStartRequest {
     required this.sellerId,
     required this.listingTitle,
     required this.listingPrice,
+    this.listingPostType = ChatPostType.sell,
     this.listingCoverPath,
     required this.sellerName,
     this.sellerSchool,
@@ -321,6 +322,7 @@ class ChatStartRequest {
   final String sellerId;
   final String listingTitle;
   final int listingPrice;
+  final ChatPostType listingPostType;
   final String? listingCoverPath;
   final String sellerName;
   final String? sellerSchool;

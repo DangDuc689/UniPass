@@ -356,6 +356,7 @@ class InMemoryChatRepository implements ChatRepository {
         title: request.listingTitle,
         price: request.listingPrice,
         ownerId: request.sellerId,
+        postType: request.listingPostType,
         coverPath: request.listingCoverPath,
       ),
     );

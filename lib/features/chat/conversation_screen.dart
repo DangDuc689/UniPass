@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/chat_repository.dart';
 import 'logic/chat_formatters.dart';
+import 'logic/chat_suggestions.dart';
 import 'models/chat_models.dart';
 import 'widgets/chat_photo.dart';
+import 'widgets/chat_suggestions_bar.dart';
 import 'widgets/message_image.dart';
 
 /// Màn hình Trò chuyện 1-1 theo bố cục thiết kế màn 10 và màn 11 (khi tin đã bán).
@@ -45,6 +47,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _isPicking = false;
   ChatImage? _attachment;
   bool _isPermissionDenied = false;
+
+  /// Lỗi quyền đến từ luồng hội thoại hoặc lúc gửi, chỉ dùng để ẩn gợi ý.
+  bool _suggestionsDenied = false;
+  bool _suggestionsExpanded = false;
+  bool _hasLoadedMessages = false;
   bool _markedInitialRead = false;
   String? _lastMarkedMessageId;
   String? _errorMessage;
@@ -76,6 +83,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _onlineUserIds = const {};
       _isLoading = true;
       _isPermissionDenied = false;
+      _suggestionsDenied = false;
+      _suggestionsExpanded = false;
+      _hasLoadedMessages = false;
       _markedInitialRead = false;
       _lastMarkedMessageId = null;
       _errorMessage = null;
@@ -134,6 +144,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             setState(() {
               _messages = merged;
               _isLoading = false;
+              _hasLoadedMessages = true;
               _isPermissionDenied = false;
               _errorMessage = null;
             });
@@ -183,13 +194,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
           if (item.id == _conversation.id) {
             setState(() {
               _conversation = item;
+              _suggestionsDenied = false;
             });
             break;
           }
         }
       },
-      onError: (_) {
+      onError: (Object error) {
         // Bỏ qua lỗi phụ từ stream hộp thư để không che mất lỗi/nội dung chat chính.
+        if (mounted && error is ChatPermissionException) {
+          setState(() => _suggestionsDenied = true);
+        }
       },
     );
   }
@@ -310,17 +325,53 @@ class _ConversationScreenState extends State<ConversationScreen> {
       setState(() {
         _isSending = false;
         _sendErrorMessage = message;
+        if (error is ChatPermissionException) _suggestionsDenied = true;
       });
     }
   }
 
+  /// Tách khỏi `canSend` vì gợi ý phải hiện cả khi ô nhập còn trống.
+  bool get _canSuggest =>
+      (_hasLoadedMessages || _messages.isNotEmpty) &&
+      !_isPermissionDenied &&
+      !_suggestionsDenied &&
+      !_conversation.isSold &&
+      !_conversation.isRemoved &&
+      !_conversation.listingIsHidden;
+
+  void _toggleSuggestions() {
+    final atBottom =
+        _scrollController.hasClients &&
+        _scrollController.position.extentAfter < 1;
+    setState(() => _suggestionsExpanded = !_suggestionsExpanded);
+    // Hàng chip cao hơn làm khung tin thấp lại, giữ tin cuối trong tầm nhìn.
+    if (atBottom) _scrollToBottom();
+  }
+
+  void _applySuggestion(String suggestion) {
+    final text = appendChatSuggestion(_inputController.text, suggestion);
+    _inputController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final suggestions = _canSuggest
+        ? chatSuggestionsFor(_conversation, widget.repository.currentUserId)
+        : const <String>[];
     final canSend =
         (_inputController.text.trim().isNotEmpty || _attachment != null) &&
         !_isPicking &&
         !_isSending &&
         !_isPermissionDenied;
+    // Máy nhỏ hoặc chữ lớn lúc mở bàn phím: thu ô nhập để nhường chỗ cho gợi ý.
+    final freeHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    final isCramped = freeHeight < MediaQuery.textScalerOf(context).scale(480);
+    final inputLines = suggestions.isNotEmpty && isCramped ? 2 : 4;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -419,7 +470,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
           if (!_isPermissionDenied && _sendErrorMessage != null)
             _buildSendErrorBanner(_sendErrorMessage!),
-          if (!_isPermissionDenied) _buildComposer(canSend),
+          if (suggestions.isNotEmpty)
+            ChatSuggestionsBar(
+              // Hội thoại hoặc tài khoản khác thì cuộn lại từ câu đầu.
+              key: ValueKey((_conversation.id, widget.repository)),
+              suggestions: suggestions,
+              expanded: _messages.isEmpty || _suggestionsExpanded,
+              onSelected: _isPicking || _isSending ? null : _applySuggestion,
+              onToggle: _messages.isEmpty ? null : _toggleSuggestions,
+            ),
+          if (!_isPermissionDenied) _buildComposer(canSend, inputLines),
         ],
       ),
     );
@@ -629,7 +689,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Widget _buildComposer(bool canSend) {
+  Widget _buildComposer(bool canSend, int inputLines) {
     return SafeArea(
       top: false,
       child: Container(
@@ -654,7 +714,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 readOnly: _isSending,
                 controller: _inputController,
                 minLines: 1,
-                maxLines: 4,
+                maxLines: inputLines,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) {
