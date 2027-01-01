@@ -66,6 +66,11 @@ void main() {
         responsePayload = [
           sampleRow(saleStatus: 'active', isHiddenByAdmin: hiddenFlagOnServer),
         ];
+      } else if (request.method == 'POST' &&
+          request.uri.path.endsWith('/rpc/listing_view_counts')) {
+        responsePayload = [
+          {'listing_id': listingId, 'view_count': 4},
+        ];
       } else if (request.method == 'PATCH' &&
           request.uri.path.endsWith('/listings')) {
         final patch = decodedBody as Map<String, dynamic>;
@@ -92,13 +97,17 @@ void main() {
 
     final repo = SupabaseListingRepository(client, ownerId: ownerId);
 
-    // 1. Đọc danh sách tin của chủ tin.
+    // 1. Đọc danh sách tin của chủ tin kèm lượt xem.
     final owned = await repo.getListingsByOwner(ownerId);
     expect(owned, hasLength(1));
     expect(owned.single.ownerId, ownerId);
     expect(owned.single.isHiddenByAdmin, isTrue);
-    expect(requests.last.query['owner_id'], 'eq.$ownerId');
-    expect(requests.last.query['sale_status'], 'neq.removed');
+    expect(owned.single.viewCount, 4);
+    final listingsGet = requests.firstWhere(
+      (r) => r.method == 'GET' && r.path.endsWith('/listings'),
+    );
+    expect(listingsGet.query['owner_id'], 'eq.$ownerId');
+    expect(listingsGet.query['sale_status'], 'neq.removed');
 
     // 2. Đổi trạng thái bán chỉ gửi cột sale_status, giữ nguyên is_hidden_by_admin.
     final reserved = await repo.updateSaleStatus(
@@ -371,21 +380,65 @@ void main() {
     expect(identical(first, otherUser), isFalse);
   });
 
-  test('forClient chia sẻ instance theo (client, ownerId) để không bị dispose khi mở thư viện ảnh', () {
-    final client = SupabaseClient('http://127.0.0.1:9999', 'local-test');
+  test('recordListingView và owner_total_listing_views gọi đúng RPC Supabase', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+
+    final rpcCalls = <({String path, Object? body})>[];
+
+    server.listen((request) async {
+      final raw = await utf8.decoder.bind(request).join();
+      final decoded = raw.isEmpty ? null : jsonDecode(raw);
+      rpcCalls.add((path: request.uri.path, body: decoded));
+
+      request.response.headers.contentType = ContentType.json;
+      if (request.uri.path.endsWith('/rpc/record_listing_view')) {
+        request.response.write(jsonEncode(3));
+      } else if (request.uri.path.endsWith('/rpc/owner_total_listing_views')) {
+        request.response.write(jsonEncode(12));
+      } else if (request.uri.path.endsWith('/listings')) {
+        final accept = request.headers.value('accept') ?? '';
+        if (accept.contains('vnd.pgrst.object+json')) {
+          request.response.write(jsonEncode(sampleRow(price: 0)));
+        } else {
+          request.response.write(jsonEncode([sampleRow(price: 0)]));
+        }
+      } else if (request.uri.path.endsWith('/rpc/listing_view_counts')) {
+        request.response.write(
+          jsonEncode([
+            {'listing_id': listingId, 'view_count': 3},
+          ]),
+        );
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+
+    final client = SupabaseClient(
+      'http://127.0.0.1:${server.port}',
+      'local-test',
+    );
     addTearDown(client.dispose);
 
-    final first = SupabaseListingRepository.forClient(client, ownerId: ownerId);
-    final second = SupabaseListingRepository.forClient(
-      client,
-      ownerId: ownerId,
-    );
-    final otherUser = SupabaseListingRepository.forClient(
-      client,
-      ownerId: '33333333-3333-4333-8333-333333333333',
-    );
+    final repo = SupabaseListingRepository(client, ownerId: ownerId);
 
-    expect(identical(first, second), isTrue);
-    expect(identical(first, otherUser), isFalse);
+    final viewsAfterRecord = await repo.recordListingView(listingId);
+    expect(viewsAfterRecord, 3);
+    expect(rpcCalls.last.path, endsWith('/rpc/record_listing_view'));
+    expect(rpcCalls.last.body, {'target_listing_id': listingId});
+
+    final totalViews = await repo.getOwnerTotalViews(ownerId);
+    expect(totalViews, 12);
+    expect(rpcCalls.last.path, endsWith('/rpc/owner_total_listing_views'));
+    expect(rpcCalls.last.body, {'target_owner_id': ownerId});
+
+    final publicList = await repo.getPublicListings();
+    expect(publicList, hasLength(1));
+    expect(publicList.single.viewCount, 3);
+
+    final detail = await repo.getListingById(listingId);
+    expect(detail?.isFree, isTrue);
+    expect(detail?.viewCount, 3);
   });
 }
