@@ -29,7 +29,15 @@ class ListingExploreRepository implements ExploreRepository {
   Future<List<ExploreListing>> getPublicListings({
     ExploreFilter filter = const ExploreFilter(),
   }) async {
-    final listings = await listingRepository.getPublicListings();
+    final postType = filter.postType;
+    final listings = await listingRepository.getPublicListings(
+      query: ListingListQuery(
+        categoryId: filter.categoryId?.trim(),
+        postType: postType == null
+            ? null
+            : ListingPostType.fromCode(postType.code),
+      ),
+    );
     final sellers = await _loadMissingSellers(listings);
     final mapped = listings
         .map((item) => _toExploreListing(item, sellers[item.id]))

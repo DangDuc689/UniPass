@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "vn.teamunipass.unipass",
+      "sha256_cert_fingerprints": [
+        "15:61:DB:04:F3:E1:15:6D:36:47:4C:12:73:0C:86:A7:3D:2A:33:E6:50:E2:9A:E2:52:61:55:DD:47:B9:7A:FC"
+      ]
+    }
+  }
+]

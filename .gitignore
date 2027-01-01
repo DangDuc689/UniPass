@@ -48,6 +48,7 @@ app.*.map.json
 .widget_preview/
 
 # Local environment and service account credentials
+.wrangler/
 .env
 .env.*
 !.env.example
