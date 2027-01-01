@@ -5,15 +5,21 @@ import '../data/admin_repository.dart';
 import 'entry_photo.dart';
 import 'status_filters.dart';
 
+enum EntryFilter { all, normal, flagged, recent, free }
+
 /// Danh sách tin và tài khoản theo màn Stitch 19, 20.
 class ModerationTab extends StatefulWidget {
   const ModerationTab({
     super.key,
     required this.repository,
     required this.accounts,
+    this.initialFilter = EntryFilter.all,
+    this.listingId,
   });
   final AdminRepository repository;
   final bool accounts;
+  final EntryFilter initialFilter;
+  final String? listingId;
 
   @override
   State<ModerationTab> createState() => _ModerationTabState();
@@ -21,7 +27,8 @@ class ModerationTab extends StatefulWidget {
 
 class _ModerationTabState extends State<ModerationTab> {
   final _search = TextEditingController();
-  int _filter = 0;
+  late EntryFilter _filter = widget.initialFilter;
+  late String? _listingId = widget.listingId;
   bool _saving = false;
   late Future<List<AdminEntry>> _items = _fetch();
 
@@ -62,7 +69,15 @@ class _ModerationTabState extends State<ModerationTab> {
       AdminAccount() => item.isLocked,
       AdminListing() => item.isHidden,
     };
-    if (_filter != 0 && flagged != (_filter == 2)) return false;
+    if (_listingId != null && item.id != _listingId) return false;
+    final matchesFilter = switch (_filter) {
+      EntryFilter.all => true,
+      EntryFilter.normal => !flagged,
+      EntryFilter.flagged => flagged,
+      EntryFilter.recent => item.isRecent,
+      EntryFilter.free => item is AdminListing && item.isFree,
+    };
+    if (!matchesFilter) return false;
     return item.name.toLowerCase().contains(query) ||
         (item is AdminAccount && item.email.toLowerCase().contains(query));
   }
@@ -290,9 +305,6 @@ class _ModerationTabState extends State<ModerationTab> {
 
   @override
   Widget build(BuildContext context) {
-    final labels = widget.accounts
-        ? ['Tất cả', 'Đang hoạt động', 'Đã khóa']
-        : ['Tất cả', 'Đang hiện', 'Đã ẩn'];
     return Column(
       children: [
         Padding(
@@ -317,10 +329,26 @@ class _ModerationTabState extends State<ModerationTab> {
           ),
         ),
         StatusFilters(
-          options: labels.asMap(),
+          options: {
+            EntryFilter.all: 'Tất cả',
+            EntryFilter.normal: widget.accounts
+                ? 'Đang hoạt động'
+                : 'Đang hiện',
+            EntryFilter.flagged: widget.accounts ? 'Đã khóa' : 'Đã ẩn',
+            EntryFilter.recent: 'Mới trong 7 ngày',
+            if (!widget.accounts) EntryFilter.free: 'Cho tặng',
+          },
           selected: _filter,
-          onSelected: (value) => setState(() => _filter = value),
+          onSelected: (value) => setState(() {
+            _listingId = null;
+            _filter = value;
+          }),
         ),
+        if (_listingId != null)
+          InputChip(
+            label: const Text('Tin đã chọn'),
+            onDeleted: () => setState(() => _listingId = null),
+          ),
         if (_saving) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: FutureBuilder<List<AdminEntry>>(

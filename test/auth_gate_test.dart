@@ -125,6 +125,8 @@ void main() {
   ) async {
     auth.profile = {'role': 'admin', 'is_locked': false};
     await openSession(tester);
+    await tester.tap(find.widgetWithText(Tab, 'Tin đăng'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('action-ticket')));
     await tester.pumpAndSettle();
     expect(find.text('Ẩn tin đăng?'), findsOneWidget);
