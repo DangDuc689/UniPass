@@ -6,6 +6,8 @@ import '../features/admin/data/admin_repository.dart';
 import '../features/admin/data/supabase_admin_repository.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/auth/auth_service.dart';
+import '../features/explore/data/explore_repository.dart';
+import 'listing_link_listener.dart';
 import 'profile_gate.dart';
 import 'student_shell.dart';
 
@@ -15,10 +17,16 @@ class AuthGate extends StatelessWidget {
     required this.auth,
     this.configError,
     this.adminRepository,
+    this.linkInbox,
+    this.linkRepository,
   });
   final AuthService? auth;
   final String? configError;
   final AdminRepository? adminRepository;
+
+  /// Đường dẫn bài đăng mở từ bên ngoài, chờ xử lý sau khi đăng nhập.
+  final ListingLinkInbox? linkInbox;
+  final ExploreRepository? linkRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -70,16 +78,27 @@ class AuthGate extends StatelessWidget {
             auth: service,
             session: session,
             onSignOut: signOut,
-            adminBuilder: (_) => AdminScreen(
-              repository:
-                  adminRepository ??
-                  SupabaseAdminRepository(Supabase.instance.client),
-              onSignOut: signOut,
+            adminBuilder: (_) => ListingLinkListener(
+              inbox: linkInbox,
+              canOpenListing: false,
+              child: AdminScreen(
+                repository:
+                    adminRepository ??
+                    SupabaseAdminRepository(Supabase.instance.client),
+                onSignOut: signOut,
+              ),
             ),
             student: CurrentUser(
               key: ValueKey(session.user.id),
               id: session.user.id,
-              child: StudentShell(onSignOut: signOut, userId: session.user.id),
+              child: ListingLinkListener(
+                inbox: linkInbox,
+                repository: linkRepository,
+                child: StudentShell(
+                  onSignOut: signOut,
+                  userId: session.user.id,
+                ),
+              ),
             ),
           );
         }

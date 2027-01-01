@@ -72,7 +72,46 @@ class _InstantUploader implements ListingImageUploader {
   }
 }
 
+class _QueryRecordingRepository extends InMemoryListingRepository {
+  final queries = <ListingListQuery>[];
+
+  @override
+  Future<List<Listing>> getPublicListings({
+    ListingListQuery query = const ListingListQuery(),
+  }) {
+    queries.add(query);
+    return super.getPublicListings(query: query);
+  }
+}
+
 void main() {
+  test('Adapter truyền danh mục và loại tin xuống truy vấn, giữ nguyên null, '
+      'từ khóa vẫn lọc ở máy', () async {
+    final listingRepo = _QueryRecordingRepository();
+    final exploreRepo = ListingExploreRepository(listingRepo);
+
+    await exploreRepo.getPublicListings();
+    for (final type in ExplorePostType.values) {
+      await exploreRepo.getPublicListings(
+        filter: ExploreFilter(
+          query: 'giai tich',
+          categoryId: 'textbooks',
+          postType: type,
+        ),
+      );
+    }
+
+    expect(
+      [for (final q in listingRepo.queries) (q.categoryId, q.postType)],
+      [
+        (null, null),
+        ('textbooks', ListingPostType.sell),
+        ('textbooks', ListingPostType.buy),
+      ],
+    );
+    expect(listingRepo.queries.map((q) => q.searchQuery), everyElement(isNull));
+  });
+
   testWidgets(
     'ExploreScreen tự đồng bộ khi chủ tin đăng mới, đổi trạng thái bán hoặc tin bị Admin ẩn',
     (tester) async {

@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_gate.dart';
@@ -8,14 +13,28 @@ import '../chat/data/supabase_chat_repository.dart';
 import '../chat/models/chat_models.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
+import 'logic/listing_share_text.dart';
+import 'logic/similar_listings.dart';
 import 'models/explore_models.dart';
 import 'widgets/explore_image.dart';
+import 'widgets/listing_detail_top_bar.dart';
+import 'widgets/listing_share_sheet.dart';
+import 'widgets/similar_listings_section.dart';
 
 /// Callback bàn giao mã tin và mã người bán sang màn Trò chuyện (Issue #6).
 typedef ExploreChatLauncher = void Function(
   BuildContext context,
   ExploreChatTarget target,
 );
+
+/// Mở bảng chia sẻ với [text]. [origin] là vùng nút bấm, cần cho iPad.
+typedef ListingShareLauncher = Future<void> Function(String text, Rect? origin);
+
+Future<void> _openSystemShareSheet(String text, Rect? origin) async {
+  await SharePlus.instance.share(
+    ShareParams(text: text, sharePositionOrigin: origin),
+  );
+}
 
 const _brandPrimary = Color(0xFF006B58);
 const _mintBadgeFill = Color(0xFFDCF9F1);
@@ -34,6 +53,7 @@ class ListingDetailScreen extends StatefulWidget {
     this.currentUserId,
     this.onOpenChat,
     this.chatRepository,
+    this.onShare = _openSystemShareSheet,
     this.nowProvider,
   });
 
@@ -44,6 +64,9 @@ class ListingDetailScreen extends StatefulWidget {
   final String? currentUserId;
   final ExploreChatLauncher? onOpenChat;
   final ChatRepository? chatRepository;
+
+  /// Lệnh mở bảng chia sẻ, thay được trong kiểm thử.
+  final ListingShareLauncher onShare;
   final DateTime Function()? nowProvider;
 
   @override
@@ -55,8 +78,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
   ExploreListing? _listing;
   List<ExploreCategory> _categories = const [];
+
+  /// `null` khi đang tải, danh sách rỗng khi không có gợi ý.
+  List<ExploreListing>? _similarListings;
+  bool _similarFailed = false;
+
+  /// Tin đã dùng để tải gợi ý, giúp không gọi lại khi dữ liệu không đổi.
+  ExploreListing? _similarSource;
   bool _isLoading = false;
   bool _isOpeningChat = false;
+  bool _isSharing = false;
+
+  /// `true` khi máy chủ đã xác nhận [_listing], không phải dữ liệu truyền sẵn.
+  bool _isListingConfirmed = false;
   bool _hasResolvedOnce = false;
   String? _errorMessage;
   int _currentImageIndex = 0;
@@ -68,7 +102,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     _listing = widget.initialListing;
     _categories = widget.categories;
     _hasResolvedOnce = widget.initialListing != null;
-    _loadLatestDetail();
+    _loadEverything();
   }
 
   @override
@@ -78,13 +112,17 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         oldWidget.repository != widget.repository) {
       _listing = widget.initialListing;
       _categories = widget.categories;
+      _similarListings = null;
+      _similarFailed = false;
+      _similarSource = null;
+      _isListingConfirmed = false;
       _hasResolvedOnce = widget.initialListing != null;
       _errorMessage = null;
       _currentImageIndex = 0;
       if (_pageController.hasClients) {
         _pageController.jumpToPage(0);
       }
-      _loadLatestDetail();
+      _loadEverything();
     }
   }
 
@@ -92,6 +130,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  /// Tải chi tiết và gợi ý song song. Tin truyền sẵn đã có danh mục và loại tin
+  /// nên gợi ý không phải chờ chi tiết. Mở từ link thì chưa có, phải chờ.
+  ///
+  /// Gợi ý gửi trước để dùng lại kết nối đang mở, vì phần này cần hai lượt gọi
+  /// còn chi tiết đã có sẵn dữ liệu để hiện.
+  void _loadEverything() {
+    final initial = widget.initialListing;
+    if (initial != null && initial.isPubliclyActive) {
+      _loadSimilarListings(initial);
+    }
+    _loadLatestDetail();
   }
 
   Future<void> _loadLatestDetail() async {
@@ -105,17 +156,17 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
 
     try {
-      final latestListing = await widget.repository.getListingById(
-        widget.listingId,
-      );
-      var latestCategories = _categories;
-      if (latestCategories.isEmpty) {
-        latestCategories = await widget.repository.getActiveCategories();
-      }
+      final (latestListing, latestCategories) = await (
+        widget.repository.getListingById(widget.listingId),
+        _categories.isEmpty
+            ? widget.repository.getActiveCategories()
+            : Future.value(_categories),
+      ).wait;
       if (!mounted || requestId != _requestSequence) return;
       setState(() {
         _listing = latestListing;
         _categories = latestCategories;
+        _isListingConfirmed = true;
         _isLoading = false;
         _hasResolvedOnce = true;
         _errorMessage = null;
@@ -124,12 +175,98 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           _currentImageIndex = 0;
         }
       });
+      if (latestListing != null &&
+          latestListing.isPubliclyActive &&
+          !_hasSameSuggestions(_similarSource, latestListing)) {
+        unawaited(_loadSimilarListings(latestListing));
+      }
     } catch (_) {
       if (!mounted || requestId != _requestSequence) return;
       setState(() {
         _isLoading = false;
         _errorMessage = 'Không thể tải thông tin bài đăng. Vui lòng thử lại.';
       });
+    }
+  }
+
+  /// Gợi ý chỉ phụ thuộc vào ba trường này của tin đang xem.
+  bool _hasSameSuggestions(ExploreListing? a, ExploreListing b) =>
+      a != null &&
+      a.categoryId == b.categoryId &&
+      a.postType == b.postType &&
+      a.title == b.title;
+
+  /// Tải gợi ý tách khỏi phần chi tiết. Lỗi ở đây chỉ ảnh hưởng mục Tin tương
+  /// tự. Bỏ kết quả nếu [_similarSource] đã đổi, tức là có lần tải mới hơn.
+  Future<void> _loadSimilarListings(ExploreListing listing) async {
+    setState(() {
+      _similarSource = listing;
+      _similarListings = null;
+      _similarFailed = false;
+    });
+    try {
+      final candidates = await widget.repository.getPublicListings(
+        filter: ExploreFilter(
+          categoryId: listing.categoryId,
+          postType: listing.postType,
+        ),
+      );
+      if (!mounted || !identical(listing, _similarSource)) return;
+      setState(
+        () => _similarListings = rankSimilarListings(listing, candidates),
+      );
+    } catch (_) {
+      if (!mounted || !identical(listing, _similarSource)) return;
+      setState(() => _similarFailed = true);
+    }
+  }
+
+  void _openSimilarListing(ExploreListing listing) {
+    final currentUserId = _resolveCurrentUserId(context);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ListingDetailScreen(
+          listingId: listing.id,
+          repository: widget.repository,
+          initialListing: listing,
+          categories: _categories,
+          currentUserId: currentUserId,
+          onOpenChat: widget.onOpenChat,
+          chatRepository: widget.chatRepository,
+          onShare: widget.onShare,
+          nowProvider: widget.nowProvider,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleShare(ExploreListing listing, Rect? origin) async {
+    if (_isSharing) return;
+    _isSharing = true;
+    try {
+      final action = await showListingShareSheet(context, listing.title.trim());
+      if (!mounted || action == null || widget.listingId != listing.id) return;
+      final link = buildListingShareText(listing);
+      if (action == ListingShareAction.copy) {
+        await Clipboard.setData(ClipboardData(text: link));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Đã sao chép liên kết')));
+      } else {
+        await widget.onShare(link, origin);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Không thể chia sẻ liên kết. Vui lòng thử lại.'),
+          ),
+        );
+    } finally {
+      _isSharing = false;
     }
   }
 
@@ -316,9 +453,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       backgroundColor: Colors.white,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _buildGalleryHeader(context, images)),
+          SliverToBoxAdapter(
+            child: _buildGalleryHeader(context, listing, images),
+          ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
             sliver: SliverList.list(
               children: [
                 Text(
@@ -336,6 +475,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     color: _brandPrimary,
                   ),
                 ),
+                // Điểm gắn lượt xem (Issue #20): giữa giá và các nhãn.
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -449,6 +589,20 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               ],
             ),
           ),
+          if (_similarFailed || (_similarListings?.isNotEmpty ?? true))
+            SliverPadding(
+              padding: const EdgeInsets.only(top: 20),
+              sliver: SliverToBoxAdapter(
+                child: SimilarListingsSection(
+                  listings: _similarListings,
+                  hasError: _similarFailed,
+                  now: now,
+                  onSelected: _openSimilarListing,
+                  onRetry: () => _loadSimilarListings(listing),
+                ),
+              ),
+            ),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -526,7 +680,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
   }
 
-  Widget _buildGalleryHeader(BuildContext context, List<String?> images) {
+  Widget _buildGalleryHeader(
+    BuildContext context,
+    ExploreListing listing,
+    List<String?> images,
+  ) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final galleryHeight = (screenHeight * 0.38).clamp(220.0, 340.0);
 
@@ -548,21 +706,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           Positioned(
             top: 0,
             left: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Material(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  shape: const CircleBorder(),
-                  elevation: 2,
-                  child: IconButton(
-                    tooltip: 'Quay lại',
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-              ),
+            right: 0,
+            // Điểm gắn nút Tim (Issue #23) và Báo cáo (Issue #22): truyền
+            // favoriteAction và reportAction.
+            child: ListingDetailTopBar(
+              isOwnListing: _isOwnListing(context, listing),
+              onBack: () => Navigator.of(context).maybePop(),
+              onShare: _isListingConfirmed
+                  ? (origin) => _handleShare(listing, origin)
+                  : null,
             ),
           ),
           Positioned(
