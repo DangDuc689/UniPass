@@ -102,17 +102,26 @@ class SupabaseListingRepository extends ListingRepository {
       if (query.categoryId != null && query.categoryId!.isNotEmpty) {
         request = request.eq('category_id', query.categoryId!);
       }
-      if (query.postType != null) {
-        request = request.eq('post_type', query.postType!.code);
-      }
-      if (query.minPrice != null) {
-        request = request.gte('price', query.minPrice!);
-      }
-      if (query.maxPrice != null) {
-        request = request.lte('price', query.maxPrice!);
+      if (query.onlyFree) {
+        request = request
+            .eq('post_type', ListingPostType.sell.code)
+            .eq('price', 0);
+      } else {
+        if (query.postType != null) {
+          request = request.eq('post_type', query.postType!.code);
+        }
+        if (query.minPrice != null) {
+          request = request.gte('price', query.minPrice!);
+        }
+        if (query.maxPrice != null) {
+          request = request.lte('price', query.maxPrice!);
+        }
       }
 
-      final ordered = switch (query.sortOrder) {
+      final effectiveSort = query.onlyFree
+          ? ListingSortOrder.newest
+          : query.sortOrder;
+      final ordered = switch (effectiveSort) {
         ListingSortOrder.newest => request.order(
           'created_at',
           ascending: false,
@@ -137,7 +146,13 @@ class SupabaseListingRepository extends ListingRepository {
         }).toList();
       }
 
-      return List<Listing>.unmodifiable(listings);
+      final counts = await _loadViewCounts([
+        for (final item in listings) item.id,
+      ]);
+      return List<Listing>.unmodifiable([
+        for (final item in listings)
+          item.copyWith(viewCount: counts[item.id] ?? item.viewCount),
+      ]);
     } catch (error) {
       throw _mapError(error, fallback: 'Không thể tải danh sách tin bán.');
     }
@@ -168,7 +183,8 @@ class SupabaseListingRepository extends ListingRepository {
       if (listing.isHiddenByAdmin && !isOwner) {
         return null;
       }
-      return listing;
+      final counts = await _loadViewCounts([listing.id]);
+      return listing.copyWith(viewCount: counts[listing.id] ?? 0);
     } catch (error) {
       throw _mapError(error, fallback: 'Không thể tải chi tiết bài đăng.');
     }
@@ -190,13 +206,88 @@ class SupabaseListingRepository extends ListingRepository {
       final rows = await request
           .order('created_at', ascending: false)
           .timeout(_timeout);
-      return List<Listing>.unmodifiable(rows.map(_mapRow));
+      final listings = rows.map(_mapRow).toList();
+      final counts = await _loadViewCounts([
+        for (final item in listings) item.id,
+      ]);
+      return List<Listing>.unmodifiable([
+        for (final item in listings)
+          item.copyWith(viewCount: counts[item.id] ?? item.viewCount),
+      ]);
     } catch (error) {
       throw _mapError(
         error,
         fallback: 'Không thể tải danh sách tin của bạn. Vui lòng thử lại.',
       );
     }
+  }
+
+  @override
+  Future<int> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    try {
+      final result = await _client
+          .rpc<dynamic>(
+            'record_listing_view',
+            params: {'target_listing_id': listingId},
+          )
+          .timeout(_timeout);
+      return _parseBigInt(result);
+    } catch (error) {
+      throw _mapError(error, fallback: 'Không thể ghi nhận lượt xem tin.');
+    }
+  }
+
+  @override
+  Future<int> getOwnerTotalViews(String ownerId) async {
+    try {
+      final result = await _client
+          .rpc<dynamic>(
+            'owner_total_listing_views',
+            params: {'target_owner_id': ownerId},
+          )
+          .timeout(_timeout);
+      return _parseBigInt(result);
+    } catch (error) {
+      throw _mapError(
+        error,
+        fallback: 'Không thể tải tổng lượt xem bài đăng.',
+      );
+    }
+  }
+
+  Future<Map<String, int>> _loadViewCounts(List<String> listingIds) async {
+    if (listingIds.isEmpty) return const {};
+    try {
+      final result = await _client
+          .rpc<dynamic>(
+            'listing_view_counts',
+            params: {'target_listing_ids': listingIds},
+          )
+          .timeout(_timeout);
+      if (result is! List) return const {};
+
+      final counts = <String, int>{};
+      for (final raw in result) {
+        if (raw is! Map) continue;
+        final id = raw['listing_id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        counts[id] = _parseBigInt(raw['view_count']);
+      }
+      return counts;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  int _parseBigInt(Object? raw) {
+    return switch (raw) {
+      num n => n.toInt(),
+      String s => int.tryParse(s) ?? 0,
+      _ => 0,
+    };
   }
 
   @override

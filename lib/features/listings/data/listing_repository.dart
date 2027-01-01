@@ -74,6 +74,20 @@ abstract class ListingRepository extends ChangeNotifier {
   Future<List<ListingCategoryOption>> getActiveCategories() async {
     return kDefaultListingCategories;
   }
+
+  /// Ghi nhận một lượt xem tin (mỗi tài khoản tính tối đa 1 lượt/tin,
+  /// không tính chủ tin, không tính tin đã ẩn hoặc đã gỡ) và trả về tổng lượt xem.
+  Future<int> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    return 0;
+  }
+
+  /// Đọc tổng lượt xem trên tất cả tin chưa bị gỡ của một chủ tin (bàn giao cho #23).
+  Future<int> getOwnerTotalViews(String ownerId) async {
+    return 0;
+  }
 }
 
 /// Cài đặt trong bộ nhớ có sẵn dữ liệu mẫu để chạy thử và bàn giao ngay cho C/A/D.
@@ -88,10 +102,22 @@ class InMemoryListingRepository extends ListingRepository {
            currentOwnerProvider ?? (() => kDefaultDemoOwner);
 
   final List<Listing> _listings;
+  final Map<String, Set<String>> _viewersByListing = <String, Set<String>>{};
   CurrentListingOwnerProvider _currentOwnerProvider;
   int _nextIdSequence = 100;
 
   ListingOwner get currentOwner => _currentOwnerProvider();
+
+  int _effectiveViewCount(Listing listing) {
+    return listing.viewCount + (_viewersByListing[listing.id]?.length ?? 0);
+  }
+
+  Listing _withViewCount(Listing listing) {
+    final count = _effectiveViewCount(listing);
+    return count == listing.viewCount
+        ? listing
+        : listing.copyWith(viewCount: count);
+  }
 
   /// Cho phép thành viên A gắn provider tài khoản thật hoặc chuyển tài khoản khi kiểm thử.
   void setCurrentOwnerProvider(CurrentListingOwnerProvider provider) {
@@ -114,16 +140,20 @@ class InMemoryListingRepository extends ListingRepository {
         return false;
       }
 
-      if (query.postType != null && listing.postType != query.postType) {
-        return false;
-      }
+      if (query.onlyFree) {
+        if (!listing.isFree) return false;
+      } else {
+        if (query.postType != null && listing.postType != query.postType) {
+          return false;
+        }
 
-      if (query.minPrice != null && listing.price < query.minPrice!) {
-        return false;
-      }
+        if (query.minPrice != null && listing.price < query.minPrice!) {
+          return false;
+        }
 
-      if (query.maxPrice != null && listing.price > query.maxPrice!) {
-        return false;
+        if (query.maxPrice != null && listing.price > query.maxPrice!) {
+          return false;
+        }
       }
 
       if (normalizedSearch != null && normalizedSearch.isNotEmpty) {
@@ -137,7 +167,10 @@ class InMemoryListingRepository extends ListingRepository {
       return true;
     }).toList();
 
-    switch (query.sortOrder) {
+    final effectiveSort = query.onlyFree
+        ? ListingSortOrder.newest
+        : query.sortOrder;
+    switch (effectiveSort) {
       case ListingSortOrder.newest:
         filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case ListingSortOrder.priceAsc:
@@ -146,7 +179,7 @@ class InMemoryListingRepository extends ListingRepository {
         filtered.sort((a, b) => b.price.compareTo(a.price));
     }
 
-    return List<Listing>.unmodifiable(filtered);
+    return List<Listing>.unmodifiable(filtered.map(_withViewCount));
   }
 
   @override
@@ -167,7 +200,7 @@ class InMemoryListingRepository extends ListingRepository {
       return null;
     }
 
-    return listing;
+    return _withViewCount(listing);
   }
 
   @override
@@ -183,7 +216,50 @@ class InMemoryListingRepository extends ListingRepository {
       return true;
     }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    return List<Listing>.unmodifiable(owned);
+    return List<Listing>.unmodifiable(owned.map(_withViewCount));
+  }
+
+  @override
+  Future<int> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    final index = _listings.indexWhere((item) => item.id == listingId);
+    if (index == -1) return 0;
+
+    final listing = _listings[index];
+    final effectiveViewer = (viewerUserId ?? _currentOwnerProvider().id).trim();
+    final isOwner =
+        effectiveViewer.isNotEmpty && effectiveViewer == listing.ownerId;
+
+    if (effectiveViewer.isNotEmpty && !isOwner && listing.isPubliclyActive) {
+      final viewers = _viewersByListing.putIfAbsent(
+        listingId,
+        () => <String>{},
+      );
+      final inserted = viewers.add(effectiveViewer);
+      if (inserted) {
+        notifyListeners();
+      }
+    }
+
+    if ((isOwner && listing.saleStatus != ListingSaleStatus.removed) ||
+        listing.isPubliclyActive) {
+      return _effectiveViewCount(listing);
+    }
+    return 0;
+  }
+
+  @override
+  Future<int> getOwnerTotalViews(String ownerId) async {
+    var total = 0;
+    for (final listing in _listings) {
+      if (listing.ownerId == ownerId &&
+          listing.saleStatus != ListingSaleStatus.removed) {
+        total += _effectiveViewCount(listing);
+      }
+    }
+    return total;
   }
 
   @override
