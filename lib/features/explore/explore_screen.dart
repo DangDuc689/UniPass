@@ -5,6 +5,7 @@ import '../../app/auth_gate.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../listings/data/listing_repository.dart';
 import '../listings/data/supabase_listing_repository.dart';
+import '../profile/saved_controller.dart';
 import 'data/explore_repository.dart';
 import 'data/listing_explore_repository.dart';
 import 'logic/explore_formatters.dart';
@@ -21,6 +22,7 @@ class ExploreScreen extends StatefulWidget {
   const ExploreScreen({
     super.key,
     this.repository,
+    this.saved,
     this.onOpenChat,
     this.nowProvider,
   });
@@ -28,6 +30,7 @@ class ExploreScreen extends StatefulWidget {
   /// Nguồn dữ liệu tin bán & danh mục. Khi không truyền sẽ dùng dữ liệu mẫu
   /// [InMemoryExploreRepository] để chạy độc lập trước khi ghép Issue #3 và #7.
   final ExploreRepository? repository;
+  final SavedController? saved;
 
   /// Điểm nối sang màn Trò chuyện (Issue #6) khi người dùng bấm Nhắn tin.
   final ExploreChatLauncher? onOpenChat;
@@ -317,19 +320,24 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (repo == null) return;
     final currentUserId = CurrentUser.idOf(context);
     FocusScope.of(context).unfocus();
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (context) => ListingDetailScreen(
-          listingId: listing.id,
-          repository: repo,
-          initialListing: listing,
-          categories: _categories,
-          currentUserId: currentUserId,
-          onOpenChat: widget.onOpenChat,
-          nowProvider: widget.nowProvider,
-        ),
+    final saved = widget.saved;
+    final route = MaterialPageRoute<void>(
+      builder: (context) => ListingDetailScreen(
+        listingId: listing.id,
+        saved: saved,
+        repository: repo,
+        initialListing: listing,
+        categories: _categories,
+        currentUserId: currentUserId,
+        onOpenChat: widget.onOpenChat,
+        nowProvider: widget.nowProvider,
       ),
     );
+    if (saved == null) {
+      await Navigator.of(context).push(route);
+    } else {
+      await saved.push(context, route);
+    }
     if (!mounted) return;
     // Giữ nguyên từ khóa, bộ lọc và sắp xếp nhưng đồng bộ lại trạng thái tin công khai.
     await _loadData(silent: true);
@@ -708,6 +716,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 width: cardWidth,
                 child: ListingCard(
                   listing: listing,
+                  saved: widget.saved,
                   now: now,
                   onTap: () => _openListingDetail(listing),
                 ),

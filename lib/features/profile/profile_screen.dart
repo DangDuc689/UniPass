@@ -1,18 +1,26 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../explore/data/listing_explore_repository.dart';
+import '../listings/data/supabase_listing_repository.dart';
 import 'edit_profile_screen.dart';
+import 'personal_stats.dart';
 import 'profile_avatar.dart';
 import 'profile_service.dart';
+import 'saved_controller.dart';
+import 'saved_listings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
+    this.saved,
     required this.service,
     required this.onTab,
     required this.onSignOut,
     required this.onEditing,
   });
   final ProfileService? service;
+  final SavedController? saved;
   final ValueChanged<int> onTab;
   final VoidCallback? onSignOut;
   final ValueChanged<bool> onEditing;
@@ -105,10 +113,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  Widget _row(String label, IconData icon, int? tab) {
-    final color = tab == null
-        ? const Color(0xffba1a1a)
-        : const Color(0xff005142);
+  Future<void> _openSaved() async {
+    final controller = widget.saved!;
+    final client = Supabase.instance.client;
+    final listings = SupabaseListingRepository.forClient(
+      client,
+      ownerId: controller.service.userId,
+    );
+    controller.refresh();
+    await controller.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => SavedListingsScreen(
+          controller: controller,
+          repository: ListingExploreRepository(listings, client: client),
+        ),
+      ),
+    );
+    if (mounted) setState(() => _statsVersion++);
+  }
+
+  int _statsVersion = 0;
+
+  Widget _row(
+    String label,
+    IconData icon,
+    VoidCallback? onTap, {
+    bool signOut = false,
+  }) {
+    final color = signOut ? const Color(0xffba1a1a) : const Color(0xff005142);
     return ListTile(
       minTileHeight: 50,
       leading: Icon(icon, size: 22, color: color),
@@ -119,11 +152,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: tab == null ? color : ink,
+          color: signOut ? color : ink,
         ),
       ),
-      trailing: tab == null ? null : const Icon(Icons.chevron_right, size: 20),
-      onTap: tab == null ? widget.onSignOut : () => widget.onTab(tab),
+      trailing: signOut ? null : const Icon(Icons.chevron_right, size: 20),
+      onTap: onTap,
     );
   }
 
@@ -192,14 +225,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _card(
                         Column(
                           children: [
-                            _row('Tin của tôi', Icons.sell_outlined, 1),
+                            _row(
+                              'Tin của tôi',
+                              Icons.sell_outlined,
+                              () => widget.onTab(1),
+                            ),
+                            if (widget.saved != null) ...[
+                              const Divider(
+                                height: 1,
+                                color: Color(0xffe3e9e6),
+                              ),
+                              _row(
+                                'Tin đã lưu',
+                                Icons.favorite_border,
+                                _openSaved,
+                              ),
+                            ],
                             const Divider(height: 1, color: Color(0xffe3e9e6)),
-                            _row('Tin nhắn', Icons.chat_bubble_outline, 2),
+                            _row(
+                              'Tin nhắn',
+                              Icons.chat_bubble_outline,
+                              () => widget.onTab(2),
+                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 24),
-                      _card(_row('Đăng xuất', Icons.logout, null)),
+                      if (widget.saved != null) ...[
+                        _card(
+                          PersonalStats(
+                            key: ValueKey(_statsVersion),
+                            service: widget.saved!.service,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                      _card(
+                        _row(
+                          'Đăng xuất',
+                          Icons.logout,
+                          widget.onSignOut,
+                          signOut: true,
+                        ),
+                      ),
                     ],
                   ),
                 ),

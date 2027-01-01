@@ -6,10 +6,13 @@ import '../chat/conversation_screen.dart';
 import '../chat/data/chat_repository.dart';
 import '../chat/data/supabase_chat_repository.dart';
 import '../chat/models/chat_models.dart';
+import '../profile/favorite_button.dart';
+import '../profile/saved_controller.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
 import 'widgets/explore_image.dart';
+import 'widgets/listing_detail_top_bar.dart';
 
 /// Callback bàn giao mã tin và mã người bán sang màn Trò chuyện (Issue #6).
 typedef ExploreChatLauncher = void Function(
@@ -29,6 +32,7 @@ class ListingDetailScreen extends StatefulWidget {
     super.key,
     required this.listingId,
     required this.repository,
+    this.saved,
     this.initialListing,
     this.categories = const [],
     this.currentUserId,
@@ -39,6 +43,7 @@ class ListingDetailScreen extends StatefulWidget {
 
   final String listingId;
   final ExploreRepository repository;
+  final SavedController? saved;
   final ExploreListing? initialListing;
   final List<ExploreCategory> categories;
   final String? currentUserId;
@@ -57,6 +62,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   List<ExploreCategory> _categories = const [];
   bool _isLoading = false;
   bool _isOpeningChat = false;
+  bool _isListingConfirmed = false;
   bool _hasResolvedOnce = false;
   String? _errorMessage;
   int _currentImageIndex = 0;
@@ -78,6 +84,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         oldWidget.repository != widget.repository) {
       _listing = widget.initialListing;
       _categories = widget.categories;
+      _isListingConfirmed = false;
       _hasResolvedOnce = widget.initialListing != null;
       _errorMessage = null;
       _currentImageIndex = 0;
@@ -116,6 +123,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       setState(() {
         _listing = latestListing;
         _categories = latestCategories;
+        _isListingConfirmed = true;
         _isLoading = false;
         _hasResolvedOnce = true;
         _errorMessage = null;
@@ -316,7 +324,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       backgroundColor: Colors.white,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _buildGalleryHeader(context, images)),
+          SliverToBoxAdapter(
+            child: _buildGalleryHeader(context, listing, images),
+          ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
             sliver: SliverList.list(
@@ -526,7 +536,12 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
   }
 
-  Widget _buildGalleryHeader(BuildContext context, List<String?> images) {
+  Widget _buildGalleryHeader(
+    BuildContext context,
+    ExploreListing listing,
+    List<String?> images,
+  ) {
+    final saved = widget.saved;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final galleryHeight = (screenHeight * 0.38).clamp(220.0, 340.0);
 
@@ -548,21 +563,18 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           Positioned(
             top: 0,
             left: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Material(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  shape: const CircleBorder(),
-                  elevation: 2,
-                  child: IconButton(
-                    tooltip: 'Quay lại',
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-              ),
+            right: 0,
+            // Dùng nguyên thanh công cụ của Issue #19 (c39a2cc).
+            child: ListingDetailTopBar(
+              isOwnListing: _isOwnListing(context, listing),
+              onBack: () => Navigator.of(context).maybePop(),
+              favoriteAction: saved == null || !_isListingConfirmed
+                  ? null
+                  : FavoriteButton(
+                      controller: saved,
+                      listingId: listing.id,
+                      ownerId: listing.sellerId,
+                    ),
             ),
           ),
           Positioned(
