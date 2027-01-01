@@ -17,6 +17,17 @@ import 'widgets/explore_filter_sheet.dart';
 const _brandPrimary = Color(0xFF006B58);
 const _mintFill = Color(0xFFDCF9F1);
 
+enum _ExploreTab {
+  sell('sell', 'Đang bán'),
+  buy('buy', 'Tìm mua'),
+  free('free', 'Miễn phí');
+
+  const _ExploreTab(this.code, this.label);
+
+  final String code;
+  final String label;
+}
+
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({
     super.key,
@@ -192,9 +203,34 @@ class _ExploreScreenState extends State<ExploreScreen> {
     });
   }
 
-  void _selectPostType(ExplorePostType postType) {
-    if (_filter.postType == postType) return;
-    _applyFilterState(_filter.copyWith(postType: postType));
+  _ExploreTab get _activeTab {
+    if (_filter.onlyFree) return _ExploreTab.free;
+    if (_filter.postType == ExplorePostType.buy) return _ExploreTab.buy;
+    return _ExploreTab.sell;
+  }
+
+  void _selectTab(_ExploreTab tab) {
+    if (_activeTab == tab) return;
+    switch (tab) {
+      case _ExploreTab.sell:
+        _applyFilterState(
+          _filter.copyWith(postType: ExplorePostType.sell, onlyFree: false),
+        );
+      case _ExploreTab.buy:
+        _applyFilterState(
+          _filter.copyWith(postType: ExplorePostType.buy, onlyFree: false),
+        );
+      case _ExploreTab.free:
+        _applyFilterState(
+          _filter.copyWith(
+            postType: ExplorePostType.sell,
+            onlyFree: true,
+            clearMinPrice: true,
+            clearMaxPrice: true,
+            sortOrder: ExploreSortOrder.newest,
+          ),
+        );
+    }
   }
 
   void _updateSearch(String text) {
@@ -228,7 +264,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
       alsoClearQuery
           ? ExploreFilter(
               postType: _filter.postType,
-              sortOrder: _filter.sortOrder,
+              onlyFree: _filter.onlyFree,
+              sortOrder: _filter.onlyFree
+                  ? ExploreSortOrder.newest
+                  : _filter.sortOrder,
             )
           : _filter.clearFilters(),
     );
@@ -345,10 +384,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return _buildErrorState(context);
     }
 
-    final activePostType = _filter.postType ?? ExplorePostType.sell;
-    final hasAnyInCurrentTab = _allPublicListings.any(
-      (item) => item.postType == activePostType,
-    );
+    final activeTab = _activeTab;
+    final hasAnyInCurrentTab = switch (activeTab) {
+      _ExploreTab.free => _allPublicListings.any((item) => item.isFree),
+      _ExploreTab.buy => _allPublicListings.any(
+        (item) => item.postType == ExplorePostType.buy,
+      ),
+      _ExploreTab.sell => _allPublicListings.any(
+        (item) => item.postType == ExplorePostType.sell,
+      ),
+    };
 
     if (_allPublicListings.isEmpty) {
       return RefreshIndicator(
@@ -363,9 +408,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: _buildPostTypeTabs(activePostType),
+                      child: _buildPostTypeTabs(activeTab),
                     ),
-                    _buildEmptyTabState(activePostType),
+                    _buildEmptyTabState(activeTab),
                   ],
                 ),
               ),
@@ -388,10 +433,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _buildPostTypeTabs(activePostType),
+          _buildPostTypeTabs(activeTab),
           const SizedBox(height: 12),
           if (!hasAnyInCurrentTab)
-            _buildEmptyTabState(activePostType)
+            _buildEmptyTabState(activeTab)
           else ...[
             _buildSearchAndFilterRow(),
             if (_categories.isNotEmpty) ...[
@@ -418,7 +463,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _buildPostTypeTabs(ExplorePostType selectedType) {
+  Widget _buildPostTypeTabs(_ExploreTab selectedTab) {
     return Container(
       height: 44,
       padding: const EdgeInsets.all(4),
@@ -428,33 +473,33 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
       child: Row(
         children: [
-          for (final type in ExplorePostType.values)
+          for (final tab in _ExploreTab.values)
             Expanded(
               child: Semantics(
                 button: true,
-                selected: selectedType == type,
-                label: type.label,
+                selected: selectedTab == tab,
+                label: tab.label,
                 child: GestureDetector(
-                  key: Key('explore_tab_${type.code}'),
-                  onTap: () => _selectPostType(type),
+                  key: Key('explore_tab_${tab.code}'),
+                  onTap: () => _selectTab(tab),
                   behavior: HitTestBehavior.opaque,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: selectedType == type
+                      color: selectedTab == tab
                           ? _brandPrimary
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      type.label,
+                      tab.label,
                       style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: selectedType == type
+                        fontSize: 13.5,
+                        fontWeight: selectedTab == tab
                             ? FontWeight.w700
                             : FontWeight.w600,
-                        color: selectedType == type
+                        color: selectedTab == tab
                             ? Colors.white
                             : const Color(0xFF28463F),
                       ),
@@ -468,19 +513,30 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _buildEmptyTabState(ExplorePostType postType) {
-    if (postType == ExplorePostType.buy) {
-      return const EmptyState(
-        icon: Icons.manage_search_outlined,
-        title: 'Chưa có tin tìm mua',
-        description: 'Các bài đăng tìm mua giáo trình và đồ dùng của sinh viên sẽ xuất hiện ở đây.',
-      );
+  Widget _buildEmptyTabState(_ExploreTab tab) {
+    switch (tab) {
+      case _ExploreTab.free:
+        return const EmptyState(
+          icon: Icons.volunteer_activism_outlined,
+          title: 'Chưa có đồ miễn phí',
+          description:
+              'Các món đồ sinh viên cho tặng miễn phí sẽ xuất hiện ở đây.',
+        );
+      case _ExploreTab.buy:
+        return const EmptyState(
+          icon: Icons.manage_search_outlined,
+          title: 'Chưa có tin tìm mua',
+          description:
+              'Các bài đăng tìm mua giáo trình và đồ dùng của sinh viên sẽ xuất hiện ở đây.',
+        );
+      case _ExploreTab.sell:
+        return const EmptyState(
+          icon: Icons.storefront_outlined,
+          title: 'Chưa có tin bán',
+          description:
+              'Giáo trình, đồ dùng và các món đồ sinh viên đăng bán sẽ xuất hiện ở đây.',
+        );
     }
-    return const EmptyState(
-      icon: Icons.storefront_outlined,
-      title: 'Chưa có tin bán',
-      description: 'Giáo trình, đồ dùng và các món đồ sinh viên đăng bán sẽ xuất hiện ở đây.',
-    );
   }
 
   Widget _buildSearchAndFilterRow() {
@@ -597,10 +653,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildActiveFilterChips({bool includeCategoryChip = false}) {
-    final priceLabel = formatPriceRangeChipLabel(
-      minPrice: _filter.minPrice,
-      maxPrice: _filter.maxPrice,
-    );
+    final priceLabel = _filter.onlyFree
+        ? null
+        : formatPriceRangeChipLabel(
+            minPrice: _filter.minPrice,
+            maxPrice: _filter.maxPrice,
+          );
     final categoryLabel = includeCategoryChip && _filter.categoryId != null
         ? resolveCategoryLabel(_filter.categoryId!, _categories)
         : null;
@@ -665,28 +723,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        InkWell(
-          key: const Key('explore_sort_button'),
-          borderRadius: BorderRadius.circular(10),
-          onTap: _openSortSheet,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.swap_vert, size: 18, color: _brandPrimary),
-                const SizedBox(width: 4),
-                Text(
-                  sortLabel,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: _brandPrimary,
-                    fontWeight: FontWeight.w600,
+        if (!_filter.onlyFree)
+          InkWell(
+            key: const Key('explore_sort_button'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: _openSortSheet,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.swap_vert, size: 18, color: _brandPrimary),
+                  const SizedBox(width: 4),
+                  Text(
+                    sortLabel,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: _brandPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
