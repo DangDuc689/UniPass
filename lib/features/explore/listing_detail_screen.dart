@@ -6,6 +6,8 @@ import '../chat/conversation_screen.dart';
 import '../chat/data/chat_repository.dart';
 import '../chat/data/supabase_chat_repository.dart';
 import '../chat/models/chat_models.dart';
+import '../reports/listing_report.dart';
+import '../reports/report_button.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
@@ -34,6 +36,7 @@ class ListingDetailScreen extends StatefulWidget {
     this.currentUserId,
     this.onOpenChat,
     this.chatRepository,
+    this.onSubmitReport,
     this.nowProvider,
   });
 
@@ -44,6 +47,7 @@ class ListingDetailScreen extends StatefulWidget {
   final String? currentUserId;
   final ExploreChatLauncher? onOpenChat;
   final ChatRepository? chatRepository;
+  final SubmitReport? onSubmitReport;
   final DateTime Function()? nowProvider;
 
   @override
@@ -316,7 +320,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       backgroundColor: Colors.white,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _buildGalleryHeader(context, images)),
+          SliverToBoxAdapter(
+            child: _buildGalleryHeader(context, images, listing),
+          ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
             sliver: SliverList.list(
@@ -526,7 +532,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
   }
 
-  Widget _buildGalleryHeader(BuildContext context, List<String?> images) {
+  Widget _buildGalleryHeader(
+    BuildContext context,
+    List<String?> images,
+    ExploreListing listing,
+  ) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final galleryHeight = (screenHeight * 0.38).clamp(220.0, 340.0);
 
@@ -565,6 +575,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               ),
             ),
           ),
+          if ((_resolveCurrentUserId(context)?.isNotEmpty ?? false) &&
+              !_isOwnListing(context, listing))
+            Positioned(
+              top: 12,
+              right: 12,
+              child: SafeArea(
+                bottom: false,
+                child: ReportButton(
+                  listingId: listing.id,
+                  submit: widget.onSubmitReport,
+                ),
+              ),
+            ),
           Positioned(
             right: 12,
             bottom: 12,

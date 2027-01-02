@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:unipass/features/admin/data/admin_repository.dart';
 import 'package:unipass/features/admin/data/supabase_admin_repository.dart';
 import 'package:unipass/features/categories/models/category.dart';
+import 'package:unipass/features/reports/listing_report.dart';
 
 void main() {
   test('SDK Supabase gửi đúng tham số RPC và mã danh mục cố định', () async {
@@ -20,6 +22,19 @@ void main() {
           ? request.uri.queryParameters
           : jsonDecode(body);
       final result = switch (key) {
+        'POST admin_report_groups' => [
+          {
+            'id': 'l1',
+            'title': 'Sách',
+            'owner_name': 'Anh',
+            'sale_status': 'active',
+            'is_hidden_by_admin': false,
+            'reports': [
+              {'reason': 'wrong_category', 'note': 'Sai'},
+              {'reason': 'spam'},
+            ],
+          },
+        ],
         'POST admin_students' => [
           {
             'id': 's1',
@@ -57,6 +72,22 @@ void main() {
     );
     addTearDown(client.dispose);
     final repo = SupabaseAdminRepository(client);
+    await SupabaseReportRepository(client)
+        .submit('l1', ReportReason.wrongCategory, 'Sai');
+    expect(calls['POST submit_listing_report'], {
+      'target_id': 'l1',
+      'report_reason': 'wrong_category',
+      'report_note': 'Sai',
+    });
+    final group = (await repo.getReports(ReportStatus.pending)).single;
+    expect(calls['POST admin_report_groups'], {'report_status': 'pending'});
+    expect(group.reports.first.reason, ReportReason.wrongCategory);
+    expect(group.reports.last.note, isNull);
+    await repo.processReports(group.listing.id, hide: true);
+    expect(calls['POST admin_process_reports'], {
+      'target_id': 'l1',
+      'hide_listing': true,
+    });
     final listing = (await repo.getListings()).single;
     expect(listing.isHidden, isTrue);
     expect(listing.saleLabel, 'Đã bán');
