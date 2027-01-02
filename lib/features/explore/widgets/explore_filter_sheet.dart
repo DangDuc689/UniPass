@@ -60,25 +60,31 @@ class _ExploreFilterSheetContentState
   late ExploreSortOrder _selectedSortOrder;
   late ExplorePriceRangeValidation _priceValidation;
 
+  bool get _isFreeTab => widget.initialFilter.onlyFree;
+
   @override
   void initState() {
     super.initState();
     _selectedCategoryId = widget.initialFilter.categoryId;
-    _selectedSortOrder = widget.initialFilter.sortOrder;
+    _selectedSortOrder = _isFreeTab
+        ? ExploreSortOrder.newest
+        : widget.initialFilter.sortOrder;
     _minPriceController = TextEditingController(
-      text: widget.initialFilter.minPrice != null
+      text: !_isFreeTab && widget.initialFilter.minPrice != null
           ? formatPriceFieldValue(widget.initialFilter.minPrice!)
           : '',
     );
     _maxPriceController = TextEditingController(
-      text: widget.initialFilter.maxPrice != null
+      text: !_isFreeTab && widget.initialFilter.maxPrice != null
           ? formatPriceFieldValue(widget.initialFilter.maxPrice!)
           : '',
     );
-    _priceValidation = validateExplorePriceRange(
-      minText: _minPriceController.text,
-      maxText: _maxPriceController.text,
-    );
+    _priceValidation = _isFreeTab
+        ? const ExplorePriceRangeValidation()
+        : validateExplorePriceRange(
+            minText: _minPriceController.text,
+            maxText: _maxPriceController.text,
+          );
   }
 
   @override
@@ -111,14 +117,28 @@ class _ExploreFilterSheetContentState
     return ExploreFilter(
       query: widget.initialFilter.query,
       postType: widget.initialFilter.postType,
+      onlyFree: _isFreeTab,
       categoryId: _selectedCategoryId,
-      minPrice: _priceValidation.minPrice,
-      maxPrice: _priceValidation.maxPrice,
-      sortOrder: _selectedSortOrder,
+      minPrice: _isFreeTab ? null : _priceValidation.minPrice,
+      maxPrice: _isFreeTab ? null : _priceValidation.maxPrice,
+      sortOrder: _isFreeTab ? ExploreSortOrder.newest : _selectedSortOrder,
     );
   }
 
   void _apply() {
+    if (_isFreeTab) {
+      Navigator.of(context).pop(
+        ExploreFilter(
+          query: widget.initialFilter.query,
+          postType: widget.initialFilter.postType,
+          onlyFree: true,
+          categoryId: _selectedCategoryId,
+          sortOrder: ExploreSortOrder.newest,
+        ),
+      );
+      return;
+    }
+
     final validation = validateExplorePriceRange(
       minText: _minPriceController.text,
       maxText: _maxPriceController.text,
@@ -132,6 +152,7 @@ class _ExploreFilterSheetContentState
       ExploreFilter(
         query: widget.initialFilter.query,
         postType: widget.initialFilter.postType,
+        onlyFree: false,
         categoryId: _selectedCategoryId,
         minPrice: validation.minPrice,
         maxPrice: validation.maxPrice,
@@ -232,41 +253,19 @@ class _ExploreFilterSheetContentState
                           ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Khoảng giá (đ)',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    if (!_isFreeTab) ...[
+                      const SizedBox(height: 24),
+                      Text(
+                        'Khoảng giá (đ)',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (largeText)
-                      Column(
-                        children: [
-                          _buildPriceField(
-                            fieldKey: const Key('filter_min_price_field'),
-                            controller: _minPriceController,
-                            hintText: 'Từ',
-                            hasError:
-                                _priceValidation.minError != null ||
-                                _priceValidation.rangeError != null,
-                          ),
-                          const SizedBox(height: 12),
-                          _buildPriceField(
-                            fieldKey: const Key('filter_max_price_field'),
-                            controller: _maxPriceController,
-                            hintText: 'Đến',
-                            hasError:
-                                _priceValidation.maxError != null ||
-                                _priceValidation.rangeError != null,
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildPriceField(
+                      const SizedBox(height: 12),
+                      if (largeText)
+                        Column(
+                          children: [
+                            _buildPriceField(
                               fieldKey: const Key('filter_min_price_field'),
                               controller: _minPriceController,
                               hintText: 'Từ',
@@ -274,10 +273,8 @@ class _ExploreFilterSheetContentState
                                   _priceValidation.minError != null ||
                                   _priceValidation.rangeError != null,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildPriceField(
+                            const SizedBox(height: 12),
+                            _buildPriceField(
                               fieldKey: const Key('filter_max_price_field'),
                               controller: _maxPriceController,
                               hintText: 'Đến',
@@ -285,42 +282,69 @@ class _ExploreFilterSheetContentState
                                   _priceValidation.maxError != null ||
                                   _priceValidation.rangeError != null,
                             ),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildPriceField(
+                                fieldKey: const Key('filter_min_price_field'),
+                                controller: _minPriceController,
+                                hintText: 'Từ',
+                                hasError:
+                                    _priceValidation.minError != null ||
+                                    _priceValidation.rangeError != null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildPriceField(
+                                fieldKey: const Key('filter_max_price_field'),
+                                controller: _maxPriceController,
+                                hintText: 'Đến',
+                                hasError:
+                                    _priceValidation.maxError != null ||
+                                    _priceValidation.rangeError != null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (_priceValidation.primaryError != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _priceValidation.primaryError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.error,
+                            fontWeight: FontWeight.w500,
                           ),
-                        ],
-                      ),
-                    if (_priceValidation.primaryError != null) ...[
-                      const SizedBox(height: 8),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
                       Text(
-                        _priceValidation.primaryError!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.error,
-                          fontWeight: FontWeight.w500,
+                        'Sắp xếp',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 24),
-                    Text(
-                      'Sắp xếp',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    for (
-                      var i = 0;
-                      i < ExploreSortOrder.values.length;
-                      i++
-                    ) ...[
-                      if (i > 0)
-                        const Divider(height: 1, color: Color(0xFFE7EEEC)),
-                      _SortOptionRow(
-                        label: ExploreSortOrder.values[i].label,
-                        selected:
-                            _selectedSortOrder == ExploreSortOrder.values[i],
-                        onTap: () => setState(
-                          () => _selectedSortOrder = ExploreSortOrder.values[i],
+                      const SizedBox(height: 4),
+                      for (
+                        var i = 0;
+                        i < ExploreSortOrder.values.length;
+                        i++
+                      ) ...[
+                        if (i > 0)
+                          const Divider(height: 1, color: Color(0xFFE7EEEC)),
+                        _SortOptionRow(
+                          label: ExploreSortOrder.values[i].label,
+                          selected:
+                              _selectedSortOrder == ExploreSortOrder.values[i],
+                          onTap: () => setState(
+                            () =>
+                                _selectedSortOrder = ExploreSortOrder.values[i],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ],
                 ),

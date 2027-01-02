@@ -104,6 +104,7 @@ class ExploreListing {
     this.sellerSchool,
     this.saleStatus = ExploreSaleStatus.active,
     this.isHiddenByAdmin = false,
+    this.viewCount = 0,
     required this.createdAt,
   });
 
@@ -125,10 +126,16 @@ class ExploreListing {
   /// Cờ ẩn do kiểm duyệt viên quản lý độc lập với [saleStatus].
   final bool isHiddenByAdmin;
 
+  /// Tổng lượt xem tin (mỗi tài khoản tính tối đa 1 lượt/tin, không tính chủ tin).
+  final int viewCount;
+
   final DateTime createdAt;
 
   /// Ảnh đại diện (ảnh đầu tiên của tin).
   String? get coverImageUrl => imageUrls.isEmpty ? null : imageUrls.first;
+
+  /// Tin cho tặng miễn phí: tin đăng bán có giá 0 đ (tin Tìm mua giá 0 không tính).
+  bool get isFree => postType == ExplorePostType.sell && price == 0;
 
   /// Chỉ tin đang bán và không bị ẩn do kiểm duyệt mới hiển thị công khai.
   bool get isPubliclyActive =>
@@ -148,6 +155,7 @@ class ExploreListing {
     String? sellerSchool,
     ExploreSaleStatus? saleStatus,
     bool? isHiddenByAdmin,
+    int? viewCount,
     DateTime? createdAt,
   }) {
     return ExploreListing(
@@ -164,6 +172,7 @@ class ExploreListing {
       sellerSchool: sellerSchool ?? this.sellerSchool,
       saleStatus: saleStatus ?? this.saleStatus,
       isHiddenByAdmin: isHiddenByAdmin ?? this.isHiddenByAdmin,
+      viewCount: viewCount ?? this.viewCount,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -174,6 +183,7 @@ class ExploreFilter {
   const ExploreFilter({
     this.query = '',
     this.postType,
+    this.onlyFree = false,
     this.categoryId,
     this.minPrice,
     this.maxPrice,
@@ -182,6 +192,7 @@ class ExploreFilter {
 
   final String query;
   final ExplorePostType? postType;
+  final bool onlyFree;
   final String? categoryId;
   final int? minPrice;
   final int? maxPrice;
@@ -189,7 +200,7 @@ class ExploreFilter {
 
   bool get hasSearchQuery => query.trim().isNotEmpty;
 
-  bool get hasPriceFilter => minPrice != null || maxPrice != null;
+  bool get hasPriceFilter => !onlyFree && (minPrice != null || maxPrice != null);
 
   bool get hasActiveFilters => categoryId != null || hasPriceFilter;
 
@@ -198,6 +209,7 @@ class ExploreFilter {
   ExploreFilter copyWith({
     String? query,
     ExplorePostType? postType,
+    bool? onlyFree,
     String? categoryId,
     bool clearCategory = false,
     int? minPrice,
@@ -209,6 +221,7 @@ class ExploreFilter {
     return ExploreFilter(
       query: query ?? this.query,
       postType: postType ?? this.postType,
+      onlyFree: onlyFree ?? this.onlyFree,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       minPrice: clearMinPrice ? null : (minPrice ?? this.minPrice),
       maxPrice: clearMaxPrice ? null : (maxPrice ?? this.maxPrice),
@@ -221,13 +234,14 @@ class ExploreFilter {
     return ExploreFilter(
       query: query,
       postType: postType,
-      sortOrder: sortOrder,
+      onlyFree: onlyFree,
+      sortOrder: onlyFree ? ExploreSortOrder.newest : sortOrder,
     );
   }
 
-  /// Đặt lại toàn bộ bộ lọc và sắp xếp trong sheet Bộ lọc, giữ nguyên loại tin đang xem.
+  /// Đặt lại toàn bộ bộ lọc và sắp xếp trong sheet Bộ lọc, giữ nguyên tab đang xem.
   ExploreFilter resetFilterSheet() {
-    return ExploreFilter(query: query, postType: postType);
+    return ExploreFilter(query: query, postType: postType, onlyFree: onlyFree);
   }
 
   @override
@@ -235,6 +249,7 @@ class ExploreFilter {
     return other is ExploreFilter &&
         other.query == query &&
         other.postType == postType &&
+        other.onlyFree == onlyFree &&
         other.categoryId == categoryId &&
         other.minPrice == minPrice &&
         other.maxPrice == maxPrice &&
@@ -242,8 +257,15 @@ class ExploreFilter {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(query, postType, categoryId, minPrice, maxPrice, sortOrder);
+  int get hashCode => Object.hash(
+    query,
+    postType,
+    onlyFree,
+    categoryId,
+    minPrice,
+    maxPrice,
+    sortOrder,
+  );
 }
 
 /// Kết quả kiểm tra tính hợp lệ của khoảng giá tối thiểu/tối đa.

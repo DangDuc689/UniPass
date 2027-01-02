@@ -769,7 +769,10 @@ class _PinnedListingBanner extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      formatChatPrice(conversation.listingPrice),
+                      formatChatPrice(
+                        conversation.listingPrice,
+                        postType: conversation.listingPostType,
+                      ),
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,

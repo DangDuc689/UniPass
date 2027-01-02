@@ -7,6 +7,17 @@ final _vndFormatter = NumberFormat.decimalPattern('vi_VN');
 /// Định dạng giá tiền Việt Nam, ví dụ: `85.000 đ`.
 String formatVnd(int amount) => '${_vndFormatter.format(amount)} đ';
 
+/// Định dạng giá hiển thị trên thẻ tin và Chi tiết tin: tin bán giá 0 hiện "Miễn phí".
+String formatExploreListingPrice(ExploreListing listing) {
+  if (listing.isFree) {
+    return 'Miễn phí';
+  }
+  return formatVnd(listing.price);
+}
+
+/// Hiển thị số lượt xem bài đăng, ví dụ: `12 lượt xem`.
+String formatViewCount(int count) => '$count lượt xem';
+
 /// Định dạng số tiền trong ô nhập bộ lọc, ví dụ: `150.000`.
 String formatPriceFieldValue(int amount) => _vndFormatter.format(amount);
 

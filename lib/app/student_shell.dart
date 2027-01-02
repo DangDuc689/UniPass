@@ -36,6 +36,7 @@ class _StudentShellState extends State<StudentShell>
   );
 
   int _selectedIndex = 0;
+  int _myListingsRefreshTick = 0;
   bool _editing = false;
   bool _restoredTab = false;
   int _unreadCount = 0;
@@ -75,6 +76,9 @@ class _StudentShellState extends State<StudentShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _selectedIndex == 1 && mounted) {
+      setState(() => _myListingsRefreshTick++);
+    }
     final repo = _chatRepository;
     if (repo == null) return;
     if (state == AppLifecycleState.resumed) {
@@ -149,7 +153,12 @@ class _StudentShellState extends State<StudentShell>
   }
 
   void _select(int index) {
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      if (index == 1) {
+        _myListingsRefreshTick++;
+      }
+    });
     PageStorage.maybeOf(context)
         ?.writeState(context, index, identifier: _tabStorageKey);
   }
@@ -184,7 +193,7 @@ class _StudentShellState extends State<StudentShell>
           index: _selectedIndex,
           children: [
             const ExploreScreen(),
-            const MyListingsScreen(),
+            MyListingsScreen(refreshTrigger: _myListingsRefreshTick),
             InboxScreen(repository: widget.chatRepository),
             if (_selectedIndex == 3)
               ProfileScreen(

@@ -42,6 +42,14 @@ class _ControlledExploreRepository implements ExploreRepository {
     }
     return null;
   }
+
+  @override
+  Future<int?> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    return null;
+  }
 }
 
 void main() {

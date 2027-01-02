@@ -59,6 +59,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
   ExploreListing? _listing;
   List<ExploreCategory> _categories = const [];
+  String? _inheritedUserId;
+  int _viewCount = 0;
+  String? _recordedViewForListingId;
+  bool _hasStartedInitialLoad = false;
   bool _isLoading = false;
   bool _isOpeningChat = false;
   bool _hasResolvedOnce = false;
@@ -70,9 +74,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   void initState() {
     super.initState();
     _listing = widget.initialListing;
+    _viewCount = widget.initialListing?.viewCount ?? 0;
     _categories = widget.categories;
     _hasResolvedOnce = widget.initialListing != null;
-    _loadLatestDetail();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inheritedUserId = CurrentUser.idOf(context);
+    if (!_hasStartedInitialLoad) {
+      _hasStartedInitialLoad = true;
+      _loadLatestDetail();
+    }
   }
 
   @override
@@ -81,6 +95,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     if (oldWidget.listingId != widget.listingId ||
         oldWidget.repository != widget.repository) {
       _listing = widget.initialListing;
+      _viewCount = widget.initialListing?.viewCount ?? 0;
+      _recordedViewForListingId = null;
       _categories = widget.categories;
       _hasResolvedOnce = widget.initialListing != null;
       _errorMessage = null;
@@ -109,16 +125,45 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
 
     try {
+      final shouldRecordView =
+          _recordedViewForListingId != widget.listingId &&
+          (widget.initialListing == null ||
+              widget.initialListing!.isPubliclyActive);
+      Future<int?>? recordViewFuture;
+      if (shouldRecordView) {
+        _recordedViewForListingId = widget.listingId;
+        final viewerId =
+            widget.currentUserId ??
+            widget.chatRepository?.currentUserId ??
+            _inheritedUserId;
+        recordViewFuture = widget.repository
+            .recordListingView(widget.listingId, viewerUserId: viewerId)
+            .catchError((_) => null);
+      }
+
       final latestListing = await widget.repository.getListingById(
         widget.listingId,
       );
+      final recordedCount = recordViewFuture != null
+          ? await recordViewFuture
+          : null;
+
       var latestCategories = _categories;
       if (latestCategories.isEmpty) {
         latestCategories = await widget.repository.getActiveCategories();
       }
       if (!mounted || requestId != _requestSequence) return;
+
+      final resolvedViewCount =
+          latestListing != null &&
+              latestListing.isPubliclyActive &&
+              recordedCount != null
+          ? recordedCount
+          : (latestListing?.viewCount ?? _viewCount);
+
       setState(() {
-        _listing = latestListing;
+        _listing = latestListing?.copyWith(viewCount: resolvedViewCount);
+        _viewCount = resolvedViewCount;
         _categories = latestCategories;
         _isLoading = false;
         _hasResolvedOnce = true;
@@ -220,6 +265,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           sellerId: listing.sellerId,
           listingTitle: listing.title,
           listingPrice: listing.price,
+          listingPostType: ChatPostType.fromCode(listing.postType.code),
           listingCoverPath: listing.coverImageUrl,
           sellerName: listing.sellerName,
           sellerSchool: listing.sellerSchool,
@@ -336,11 +382,29 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  formatVnd(listing.price),
+                  formatExploreListingPrice(listing),
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: _brandPrimary,
                   ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  key: const Key('detail_view_count'),
+                  children: [
+                    Icon(
+                      Icons.visibility_outlined,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      formatViewCount(_viewCount),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -365,6 +429,25 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         ),
                       ),
                     ),
+                    if (listing.isFree)
+                      Container(
+                        key: const Key('detail_free_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _brandPrimary,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Miễn phí',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,

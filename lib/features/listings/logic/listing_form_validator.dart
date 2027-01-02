@@ -121,6 +121,17 @@ abstract final class ListingFormValidator {
     return isNegative ? '-$buffer' : buffer.toString();
   }
 
+  /// Định dạng giá hiển thị cho bài đăng: tin bán giá 0 hiển thị "Miễn phí".
+  static String formatListingPrice(
+    int price, {
+    ListingPostType postType = ListingPostType.sell,
+  }) {
+    if (postType == ListingPostType.sell && price == 0) {
+      return 'Miễn phí';
+    }
+    return '${formatPrice(price)} đ';
+  }
+
   static String? validatePhotos(List<ListingFormPhoto> photos) {
     if (photos.any((photo) => photo.isUploading)) {
       return 'Đang tải ảnh lên, vui lòng chờ hoàn tất';
@@ -153,7 +164,10 @@ abstract final class ListingFormValidator {
     return null;
   }
 
-  static String? validatePrice(String rawPrice) {
+  static String? validatePrice(
+    String rawPrice, {
+    bool requirePositive = false,
+  }) {
     final trimmed = rawPrice.trim();
     if (trimmed.isEmpty) {
       return 'Vui lòng nhập giá bán';
@@ -164,6 +178,9 @@ abstract final class ListingFormValidator {
     }
     if (parsed < 0) {
       return 'Giá không được âm';
+    }
+    if (requirePositive && parsed == 0) {
+      return 'Giá bán phải lớn hơn 0 hoặc bật Cho tặng miễn phí';
     }
     return null;
   }
@@ -193,8 +210,12 @@ abstract final class ListingFormValidator {
     required String priceText,
     required ListingCondition? condition,
     required String description,
+    bool requirePositivePrice = false,
   }) {
-    final priceError = validatePrice(priceText);
+    final priceError = validatePrice(
+      priceText,
+      requirePositive: requirePositivePrice,
+    );
     return ListingFormValidationResult(
       photoError: validatePhotos(photos),
       titleError: validateTitle(title),
