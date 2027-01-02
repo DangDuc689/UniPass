@@ -15,13 +15,13 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     this.saved,
     required this.service,
-    required this.onTab,
+    this.notificationBell,
     required this.onSignOut,
     required this.onEditing,
   });
   final ProfileService? service;
   final SavedController? saved;
-  final ValueChanged<int> onTab;
+  final Widget? notificationBell;
   final VoidCallback? onSignOut;
   final ValueChanged<bool> onEditing;
   @override
@@ -50,61 +50,92 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _card(Widget child) => Container(
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      border: Border.all(color: const Color(0xffe3e9e6)),
+      border: Border.all(color: const Color(0xffcdded9)),
       borderRadius: BorderRadius.circular(12),
     ),
     child: child,
   );
 
   Widget _identity(StudentProfile data) => _card(
-    Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          ProfileAvatar(data.photo),
-          if (data.path != null && data.photo == null)
-            TextButton(onPressed: _refresh, child: const Text('Tải lại ảnh')),
-          const SizedBox(height: 16),
-          Text(
-            data.name,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            data.school.isEmpty ? 'Chưa cập nhật trường' : data.school,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xff005142)),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            data.email,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: Color(0xff3e4945)),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () {
-              setState(() => _editing = data);
-              widget.onEditing(true);
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: mint,
-              foregroundColor: const Color(0xff005142),
-              minimumSize: const Size(double.infinity, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+    Column(
+      children: [
+        Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            const ColoredBox(
+              color: Color(0xffc4f5e8),
+              child: SizedBox(width: double.infinity, height: 58),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 18),
+              child: ProfileAvatar(data.photo),
+            ),
+          ],
+        ),
+        if (data.path != null && data.photo == null)
+          TextButton(onPressed: _refresh, child: const Text('Tải lại ảnh')),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+          child: Column(
+            children: [
+              Text(
+                data.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text(
-              'Chỉnh sửa hồ sơ',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                data.email,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: Color(0xff515c59)),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.school_outlined, size: 18, color: teal),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      data.school.isEmpty
+                          ? 'Chưa cập nhật trường'
+                          : data.school,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xff515c59),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() => _editing = data);
+                  widget.onEditing(true);
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: teal,
+                  side: const BorderSide(color: teal),
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(0, 36),
+                ),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text(
+                  'Chỉnh sửa hồ sơ',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 
@@ -207,15 +238,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
                       children: [
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Hồ sơ',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Hồ sơ',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            ?widget.notificationBell,
+                          ],
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 10),
                         FutureBuilder<StudentProfile>(
                           future: _request,
                           builder: (context, snapshot) {
@@ -240,48 +277,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             return _identity(snapshot.requireData);
                           },
                         ),
-                        const SizedBox(height: 24),
-                        _card(
-                          Column(
-                            children: [
-                              _row(
-                                'Tin của tôi',
-                                Icons.sell_outlined,
-                                () => widget.onTab(1),
-                              ),
-                              if (widget.saved != null) ...[
-                                const Divider(
-                                  height: 1,
-                                  color: Color(0xffe3e9e6),
-                                ),
-                                _row(
-                                  'Tin đã lưu',
-                                  Icons.favorite_border,
-                                  _openSaved,
-                                ),
-                              ],
-                              const Divider(
-                                height: 1,
-                                color: Color(0xffe3e9e6),
-                              ),
-                              _row(
-                                'Tin nhắn',
-                                Icons.chat_bubble_outline,
-                                () => widget.onTab(2),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
                         if (widget.saved != null) ...[
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Thống kê cá nhân',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
                           _card(
                             PersonalStats(
                               request: _stats,
                               onRetry: _refreshStats,
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 14),
+                          _card(
+                            _row(
+                              'Tin đã lưu',
+                              Icons.favorite_border,
+                              _openSaved,
+                            ),
+                          ),
                         ],
+                        const SizedBox(height: 12),
                         _card(
                           _row(
                             'Đăng xuất',

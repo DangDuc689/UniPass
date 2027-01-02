@@ -271,7 +271,6 @@ void main() {
             service: _Profile(),
             saved: controller,
             onEditing: (_) {},
-            onTab: (_) => fail('Không cần đổi tab'),
             onSignOut: null,
           ),
         ),

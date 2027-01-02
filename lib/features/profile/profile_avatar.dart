@@ -17,12 +17,12 @@ class ProfileAvatar extends StatelessWidget {
     return Stack(
       children: [
         Container(
-          width: 96,
-          height: 96,
-          padding: EdgeInsets.all(edit ? 1 : 6),
+          width: edit ? 96 : 80,
+          height: edit ? 96 : 80,
+          padding: EdgeInsets.all(edit ? 1 : 5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: edit ? const Color(0xffbec9c4) : const Color(0xffd6f5ed),
+            color: edit ? const Color(0xffbec9c4) : Colors.white,
           ),
           child: ClipOval(
             child: ColoredBox(

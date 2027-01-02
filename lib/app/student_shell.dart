@@ -7,8 +7,14 @@ import '../features/chat/data/chat_repository.dart';
 import '../features/chat/data/supabase_chat_repository.dart';
 import '../features/chat/inbox_screen.dart';
 import '../features/chat/models/chat_models.dart';
+import '../features/explore/data/listing_explore_repository.dart';
 import '../features/explore/explore_screen.dart';
+import '../features/listings/data/supabase_listing_repository.dart';
 import '../features/listings/my_listings_screen.dart';
+import '../features/notifications/notification_bell.dart';
+import '../features/notifications/notification_controller.dart';
+import '../features/notifications/notification_screen.dart';
+import '../features/notifications/notification_service.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/profile/profile_service.dart';
 import '../features/profile/saved_controller.dart';
@@ -39,6 +45,7 @@ class _StudentShellState extends State<StudentShell>
 
   int _selectedIndex = 0;
   SavedController? _saved;
+  NotificationController? _notifications;
   int _myListingsRefreshTick = 0;
   bool _editing = false;
   bool _restoredTab = false;
@@ -51,6 +58,7 @@ class _StudentShellState extends State<StudentShell>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _bindSaved();
+    _bindNotifications();
   }
 
   void _bindSaved() {
@@ -58,6 +66,41 @@ class _StudentShellState extends State<StudentShell>
     final id = widget.userId;
     _saved = id == null ? null : SavedController(SavedService(id));
     unawaited(_saved?.refresh());
+  }
+
+  void _bindNotifications() {
+    _notifications?.dispose();
+    final id = widget.userId;
+    _notifications = id == null || id.isEmpty
+        ? null
+        : (NotificationController(NotificationService(id))..start());
+  }
+
+  Future<void> _openNotifications() async {
+    final controller = _notifications;
+    if (controller == null) return;
+    final client = Supabase.instance.client;
+    final repository = ListingExploreRepository(
+      SupabaseListingRepository.forClient(
+        client,
+        ownerId: controller.service.userId,
+      ),
+      client: client,
+    );
+    unawaited(controller.refresh());
+    await controller.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationScreen(
+          controller: controller,
+          saved: _saved,
+          repository: repository,
+          onMyListings: () {
+            if (mounted && identical(controller, _notifications)) _select(1);
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -80,7 +123,10 @@ class _StudentShellState extends State<StudentShell>
   @override
   void didUpdateWidget(covariant StudentShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId) _bindSaved();
+    if (oldWidget.userId != widget.userId) {
+      _bindSaved();
+      _bindNotifications();
+    }
     if (!identical(oldWidget.chatRepository, widget.chatRepository)) {
       _bindUnreadWatcher(_resolveChatRepository(context));
     }
@@ -90,6 +136,7 @@ class _StudentShellState extends State<StudentShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_saved?.refresh());
+      unawaited(_notifications?.refresh());
       if (_selectedIndex == 1 && mounted) {
         setState(() => _myListingsRefreshTick++);
       }
@@ -109,6 +156,7 @@ class _StudentShellState extends State<StudentShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _saved?.dispose();
+    _notifications?.dispose();
     _unreadSub?.cancel();
     final repo = _chatRepository;
     if (repo != null) {
@@ -182,12 +230,19 @@ class _StudentShellState extends State<StudentShell>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final bell = _notifications == null
+        ? null
+        : NotificationBell(
+            controller: _notifications!,
+            onPressed: _openNotifications,
+          );
     return Scaffold(
       backgroundColor: _selectedIndex == 3 ? Colors.white : null,
       appBar: _selectedIndex == 3
           ? null
           : AppBar(
               actions: [
+                ?bell,
                 if (widget.onSignOut != null)
                   IconButton(
                     tooltip: 'Đăng xuất',
@@ -215,10 +270,10 @@ class _StudentShellState extends State<StudentShell>
               ProfileScreen(
                 key: ValueKey(widget.userId),
                 saved: _saved,
+                notificationBell: bell,
                 service: widget.userId == null
                     ? null
                     : ProfileService(widget.userId!),
-                onTab: _select,
                 onSignOut: widget.onSignOut,
                 onEditing: (value) => setState(() => _editing = value),
               )
