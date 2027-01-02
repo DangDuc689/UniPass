@@ -10,23 +10,41 @@ class ReportsTab extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onHidden,
+    this.since,
+    this.listingId,
   });
   final AdminRepository repository;
   final VoidCallback onHidden;
+  final DateTime? since;
+  final String? listingId;
 
   @override
   State<ReportsTab> createState() => _ReportsTabState();
 }
 
 class _ReportsTabState extends State<ReportsTab> {
-  ReportStatus _status = ReportStatus.pending;
+  late DateTime? _since = widget.since;
+  late String? _listingId = widget.listingId;
+  late ReportStatus _status = _since == null
+      ? ReportStatus.pending
+      : ReportStatus.resolved;
   bool _saving = false;
-  late Future<List<ReportGroup>> _groups = widget.repository.getReports(
+  late Future<List<ReportGroup>> _groups = _fetch();
+  Future<List<ReportGroup>> _fetch() => widget.repository.getReports(
     _status,
+    since: _since,
+    listingId: _listingId,
   );
 
+  void _select(ReportStatus status) {
+    _status = status;
+    _since = null;
+    _listingId = null;
+    _reload();
+  }
+
   Future<void> _reload() async {
-    final future = widget.repository.getReports(_status);
+    final future = _fetch();
     setState(() {
       _groups = future;
     });
@@ -218,11 +236,13 @@ class _ReportsTabState extends State<ReportsTab> {
       StatusFilters(
         options: {for (final s in ReportStatus.values) s: s.label},
         selected: _status,
-        onSelected: (status) {
-          _status = status;
-          _reload();
-        },
+        onSelected: _select,
       ),
+      if (_since != null || _listingId != null)
+        InputChip(
+          label: Text(_since != null ? '7 ngày qua' : 'Tin đã chọn'),
+          onDeleted: () => _select(_status),
+        ),
       if (_saving) const LinearProgressIndicator(minHeight: 2),
       Expanded(
         child: FutureBuilder<List<ReportGroup>>(

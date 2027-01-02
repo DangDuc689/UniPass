@@ -1,4 +1,4 @@
-# Quản trị và phân quyền · #8, #22
+# Quản trị và phân quyền · #8, #22, #25
 
 ## Chạy thử giao diện
 
@@ -12,6 +12,22 @@ flutter run -t tool/admin_demo.dart
 Demo có 5 tin, 5 sinh viên và [7 danh mục](CATEGORIES.md) trong bộ nhớ. Khởi động lại để đặt lại dữ liệu. Nút thoát đóng demo. Trong app chính, nút này đăng xuất khỏi phiên Supabase.
 
 Giao diện dựa trên màn 19, 20, 23 và tab danh mục 21, 22, 27 của [UniPass trên Stitch](https://stitch.google.com/projects/9415431057458934983). Bản demo dùng lại 4 ảnh sản phẩm của #5. Khi thiếu ảnh, app hiện biểu tượng hoặc chữ cái đầu của tên. Kéo danh sách xuống để cập nhật.
+
+## Tổng quan · #25
+
+Sau migration #22, chạy [migration tổng quan](../supabase/migrations/20270101000200_admin_overview.sql) và [kiểm tra SQL](../supabase/checks/check_admin_overview.sql) trên database thử. Bài kiểm tra cần một Admin và hai sinh viên đang hoạt động, tự hoàn tác khi xong.
+
+Admin vào **Tổng quan** đầu tiên. Kéo xuống để tải lại. Chạm từng ô để lọc, chạm một dòng để mở đúng tin hoặc nhóm báo cáo theo mã tin. Có thể bỏ bộ lọc bằng dấu × hoặc chọn bộ lọc khác. Trên màn hình hẹp, vuốt ngang để xem các tab và bộ lọc còn lại.
+
+| Nhóm | Cách đếm |
+| --- | --- |
+| Bài đăng | Như tab Tin đăng của #8, bỏ tin đã gỡ. Đang hiện và đã ẩn dựa trên cờ kiểm duyệt, độc lập với trạng thái bán. Cho tặng là tin bán có giá 0 theo #20. |
+| Báo cáo | Đếm từng lượt gửi. Đã xử lý trong 7 ngày dựa trên `processed_at` với trạng thái `resolved`, loại trừ lượt bỏ qua. Năm lượt chờ mới nhất có thể cùng thuộc một tin. |
+| Người dùng | Chỉ tính hồ sơ sinh viên. Tổng số gồm cả tài khoản bị khóa. |
+
+Hàm `admin_overview` trả 10 số liệu và hai danh sách mới nhất trong một lần gọi. Mốc 7 ngày tính lùi 168 giờ theo máy chủ. Các tab chi tiết dùng `admin_listing_rows` và `admin_student_rows` để nhận thêm cờ mới và cho tặng. Các hàm cũ của #8 vẫn dùng được.
+
+Trong demo, thử chạm **Chờ xử lý**, ẩn **Vé sự kiện**, rồi khóa **Minh Anh** tại tab Tài khoản. Quay về Tổng quan và kéo xuống. Số tin đã ẩn tăng từ 1 lên 2, số báo cáo chờ giảm từ 3 xuống 1 và số tài khoản bị khóa tăng từ 1 lên 2. Để thử gửi báo cáo mới trên ứng dụng chính, dùng tài khoản sinh viên khác chủ tin như hướng dẫn dưới đây.
 
 ## Báo cáo tin vi phạm · #22
 

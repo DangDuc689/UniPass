@@ -26,6 +26,8 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(Tab, 'Tin đăng'));
+    await t.pumpAndSettle();
   }
 
   Future<void> tap(WidgetTester t, Finder f) async {

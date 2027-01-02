@@ -17,9 +17,46 @@ class SupabaseAdminRepository implements AdminRepository {
   late final categories = SupabaseCategoryRepository(_client);
 
   @override
+  Future<AdminOverview> getOverview() async {
+    final data = await _client
+        .rpc<Map<String, dynamic>>('admin_overview')
+        .timeout(_timeout);
+    final listings = data['listings'] as Map;
+    final reports = data['reports'] as Map;
+    final students = data['students'] as Map;
+    return AdminOverview(
+      since: DateTime.parse(data['since'] as String),
+      counts: {
+        AdminMetric.listings: listings['total'] as int,
+        AdminMetric.visible: listings['visible'] as int,
+        AdminMetric.hidden: listings['hidden'] as int,
+        AdminMetric.recentListings: listings['recent'] as int,
+        AdminMetric.free: listings['free'] as int,
+        AdminMetric.pending: reports['pending'] as int,
+        AdminMetric.resolved: reports['resolved'] as int,
+        AdminMetric.students: students['total'] as int,
+        AdminMetric.locked: students['locked'] as int,
+        AdminMetric.recentStudents: students['recent'] as int,
+      },
+      latestReports: [
+        for (final row in data['latest_reports'] as List)
+          (
+            listingId: row['listing_id'] as String,
+            title: row['title'] as String,
+            reason: ReportReason.fromCode(row['reason'] as String),
+          ),
+      ],
+      latestListings: [
+        for (final row in data['latest_listings'] as List)
+          _listing(row as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  @override
   Future<List<AdminListing>> getListings() async {
     final rows = await _client
-        .rpc<List<Map<String, dynamic>>>('admin_listings')
+        .rpc<List<Map<String, dynamic>>>('admin_listing_rows')
         .timeout(_timeout);
     return rows.map(_listing).toList();
   }
@@ -30,6 +67,8 @@ class SupabaseAdminRepository implements AdminRepository {
     ownerName: row['owner_name'] as String,
     saleStatus: row['sale_status'] as String,
     isHidden: row['is_hidden_by_admin'] as bool,
+    isRecent: row['is_recent'] as bool? ?? false,
+    isFree: row['is_free'] as bool? ?? false,
     coverPath: row['cover_path'] as String?,
   );
 
@@ -74,7 +113,7 @@ class SupabaseAdminRepository implements AdminRepository {
   @override
   Future<List<AdminAccount>> getAccounts() async {
     final rows = await _client
-        .rpc<List<Map<String, dynamic>>>('admin_students')
+        .rpc<List<Map<String, dynamic>>>('admin_student_rows')
         .timeout(_timeout);
     return [
       for (final row in rows)
@@ -83,6 +122,7 @@ class SupabaseAdminRepository implements AdminRepository {
           displayName: row['display_name'] as String,
           email: row['email'] as String? ?? '',
           isLocked: row['is_locked'] as bool,
+          isRecent: row['is_recent'] as bool,
           avatarPath: row['avatar_url'] as String?,
         ),
     ];
