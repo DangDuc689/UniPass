@@ -371,12 +371,35 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       if (!isSelling && _isFreeGift) {
         _isFreeGift = false;
         _priceController.text = _savedPaidPriceText;
+      }
+
+      final trimmed = _priceController.text.trim();
+      final parsed = ListingFormValidator.parsePrice(trimmed);
+      if (trimmed.isEmpty && !_hasAttemptedSubmit) {
         _priceError = null;
-      } else if (_hasAttemptedSubmit) {
-        _priceError = ListingFormValidator.validatePrice(
-          _priceController.text,
-          requirePositive: _requirePositivePrice,
-        );
+      } else if (!isSelling) {
+        final shouldValidate =
+            _hasAttemptedSubmit ||
+            _priceError != null ||
+            trimmed.startsWith('-');
+        _priceError = shouldValidate
+            ? ListingFormValidator.validatePrice(
+                trimmed,
+                requirePositive: false,
+              )
+            : null;
+      } else {
+        final shouldValidate =
+            _hasAttemptedSubmit ||
+            _priceError != null ||
+            trimmed.startsWith('-') ||
+            (_requirePositivePrice && parsed == 0);
+        _priceError = shouldValidate
+            ? ListingFormValidator.validatePrice(
+                trimmed,
+                requirePositive: _requirePositivePrice,
+              )
+            : null;
       }
     });
   }
