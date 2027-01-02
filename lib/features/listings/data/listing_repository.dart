@@ -330,7 +330,7 @@ class InMemoryListingRepository extends ListingRepository {
 
     _listings[index] = updated;
     notifyListeners();
-    return updated;
+    return _withViewCount(updated);
   }
 
   @override
@@ -343,7 +343,7 @@ class InMemoryListingRepository extends ListingRepository {
 
     _listings[index] = updated;
     notifyListeners();
-    return updated;
+    return _withViewCount(updated);
   }
 
   @override
@@ -370,7 +370,7 @@ class InMemoryListingRepository extends ListingRepository {
 
     _listings[index] = updated;
     notifyListeners();
-    return updated;
+    return _withViewCount(updated);
   }
 
   @override
@@ -390,7 +390,7 @@ class InMemoryListingRepository extends ListingRepository {
 
     _listings[index] = updated;
     notifyListeners();
-    return updated;
+    return _withViewCount(updated);
   }
 
   int _requireOwnedListingIndex(String listingId) {

@@ -27,12 +27,16 @@ class MyListingsScreen extends StatefulWidget {
     this.ownerProvider,
     this.galleryPicker,
     this.imageUploader,
+    this.refreshTrigger = 0,
   });
 
   final ListingRepository? repository;
   final CurrentListingOwnerProvider? ownerProvider;
   final ListingGalleryPicker? galleryPicker;
   final ListingImageUploader? imageUploader;
+
+  /// Tăng giá trị này mỗi khi người dùng mở/chuyển lại tab Tin của tôi để tự làm mới ngầm.
+  final int refreshTrigger;
 
   @override
   State<MyListingsScreen> createState() => _MyListingsScreenState();
@@ -65,6 +69,8 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     if (oldWidget.repository != widget.repository ||
         oldWidget.ownerProvider != widget.ownerProvider) {
       _syncRepositoryAndOwner(forceReload: true);
+    } else if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      _loadMyListings(showLoader: false);
     }
   }
 
@@ -282,7 +288,14 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
       setState(() {
         _myListings = [
           for (final item in _myListings)
-            if (item.id == updated.id) updated else item,
+            if (item.id == updated.id)
+              updated.copyWith(
+                viewCount: updated.viewCount > 0
+                    ? updated.viewCount
+                    : item.viewCount,
+              )
+            else
+              item,
         ];
       });
       _showSnackBar(

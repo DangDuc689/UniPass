@@ -61,7 +61,16 @@ class SupabaseListingRepository extends ListingRepository {
   final String? _ownerIdOverride;
   final String? ownerDisplayName;
   final String Function() _idGenerator;
+  final Map<String, int> _viewCountCache = <String, int>{};
   bool _disposed = false;
+
+  Listing _withCachedViewCount(Listing listing) {
+    final cached = _viewCountCache[listing.id];
+    if (cached == null || cached == listing.viewCount) {
+      return listing;
+    }
+    return listing.copyWith(viewCount: cached);
+  }
 
   @override
   void dispose() {
@@ -234,7 +243,9 @@ class SupabaseListingRepository extends ListingRepository {
             params: {'target_listing_id': listingId},
           )
           .timeout(_timeout);
-      return _parseBigInt(result);
+      final count = _parseBigInt(result);
+      _viewCountCache[listingId] = count;
+      return count;
     } catch (error) {
       throw _mapError(error, fallback: 'Không thể ghi nhận lượt xem tin.');
     }
@@ -274,7 +285,9 @@ class SupabaseListingRepository extends ListingRepository {
         if (raw is! Map) continue;
         final id = raw['listing_id']?.toString();
         if (id == null || id.isEmpty) continue;
-        counts[id] = _parseBigInt(raw['view_count']);
+        final count = _parseBigInt(raw['view_count']);
+        counts[id] = count;
+        _viewCountCache[id] = count;
       }
       return counts;
     } catch (_) {
@@ -403,7 +416,7 @@ class SupabaseListingRepository extends ListingRepository {
         );
       }
 
-      final listing = _mapRow(row);
+      final listing = _withCachedViewCount(_mapRow(row));
       _safeNotifyListeners();
       return listing;
     } catch (error) {
@@ -432,7 +445,7 @@ class SupabaseListingRepository extends ListingRepository {
         );
       }
 
-      final listing = _mapRow(row);
+      final listing = _withCachedViewCount(_mapRow(row));
       _safeNotifyListeners();
       return listing;
     } catch (error) {
@@ -470,7 +483,7 @@ class SupabaseListingRepository extends ListingRepository {
         );
       }
 
-      final listing = _mapRow(row);
+      final listing = _withCachedViewCount(_mapRow(row));
       _safeNotifyListeners();
       return listing;
     } catch (error) {
