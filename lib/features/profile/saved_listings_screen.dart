@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explore/data/explore_repository.dart';
@@ -45,13 +46,12 @@ class SavedListingsScreen extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, SavedListing item) {
-    final available = item.title != null;
-    final date = MaterialLocalizations.of(context)
-        .formatCompactDate(item.createdAt);
+    final available = item.canOpen;
+    final date = DateFormat('dd/MM/yyyy').format(item.createdAt);
     return ListTile(
       enabled: available,
       title: Text(
-        item.title ?? 'Đã lưu ngày $date',
+        item.title ?? item.unavailableTitle ?? 'Đã lưu ngày $date',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

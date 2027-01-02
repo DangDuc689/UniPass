@@ -42,6 +42,7 @@ begin
   select * into strict before_seller from public.personal_stats();
   perform pg_temp.check_ok(not has_table_privilege('anon','public.saved_listings','SELECT')
     and not has_function_privilege('anon','public.personal_stats()','EXECUTE')
+    and not has_function_privilege('anon','public.saved_unavailable_titles(uuid[])','EXECUTE')
     and not has_any_column_privilege('public.saved_listings','UPDATE'),
     'Không cấp quyền đọc cho anon hoặc sửa bản ghi đã lưu');
 
@@ -59,6 +60,8 @@ begin
   exception when insufficient_privilege then null; end;
 
   insert into public.saved_listings(listing_id) values (item);
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'RPC tên tin bỏ qua tin đang bán');
   begin
     insert into public.saved_listings(listing_id) values (item);
     raise exception 'Lưu trùng';
@@ -86,6 +89,14 @@ begin
   select * into strict stats from public.personal_stats();
   perform pg_temp.check_ok(stats.active_count = before_seller.active_count
     and stats.reserved_count = before_seller.reserved_count + 1, 'Chuyển sang giữ chỗ');
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'Không đọc được tên theo lượt lưu của người khác');
+  perform pg_temp.act_as(buyer);
+  perform pg_temp.check_ok(exists (select from public.saved_unavailable_titles(array[item])
+    where listing_id = item and title = 'Giáo trình')
+    and not exists (select from public.listings where id = item),
+    'Đã lưu tin giữ chỗ chỉ đọc được tên qua RPC');
+  perform pg_temp.act_as(seller);
   update public.listings set sale_status = 'sold' where id = item;
   select * into strict stats from public.personal_stats();
   perform pg_temp.check_ok(stats.reserved_count = before_seller.reserved_count
@@ -96,8 +107,28 @@ begin
   perform pg_temp.check_ok(exists (select 1 from public.saved_listings s
     left join public.listings l on l.id = s.listing_id where s.listing_id = item and l.id is null),
     'Đã bán vẫn còn lượt lưu, không đọc được nội dung');
+  perform pg_temp.check_ok(exists (select from public.saved_unavailable_titles(array[item])
+    where listing_id = item and title = 'Giáo trình')
+    and not exists (select from public.saved_unavailable_titles(array[gen_random_uuid()])),
+    'Chỉ trả tên tin đã bán nằm trong danh sách yêu cầu');
+  reset role;
+  update public.profiles set is_locked = true where id = buyer;
+  set local role authenticated;
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'Tài khoản bị khóa không đọc được tên tin đã bán dù đã lưu');
+  reset role;
+  update public.profiles set is_locked = false where id = buyer;
+  update public.listings set is_hidden_by_admin = true where id = item;
+  set local role authenticated;
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'Tin vừa đã bán vừa bị ẩn không để lộ tên');
+  reset role;
+  update public.listings set is_hidden_by_admin = false where id = item;
+  set local role authenticated;
   delete from public.saved_listings where listing_id = item;
   perform pg_temp.check_ok(found, 'Bỏ lưu tin đã bán');
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'Sau khi bỏ lưu không còn đọc được tên tin đã bán');
   begin
     insert into public.saved_listings(listing_id) values (item);
     raise exception 'Lưu mới tin đã bán';
@@ -147,6 +178,8 @@ begin
   perform pg_temp.check_ok(exists (select 1 from public.saved_listings s
     left join public.listings l on l.id = s.listing_id where s.listing_id = item and l.id is null),
     'Tin đã gỡ vẫn còn lượt lưu, không đọc được nội dung');
+  perform pg_temp.check_ok(not exists (select from public.saved_unavailable_titles(array[item])),
+    'Tin đã gỡ không để lộ tên');
   delete from public.saved_listings where listing_id = item;
   perform pg_temp.check_ok(found, 'Bỏ lưu tin đã gỡ');
 end $$;

@@ -6,9 +6,19 @@ import 'package:unipass/features/explore/data/explore_repository.dart';
 import 'package:unipass/features/explore/data/explore_sample_data.dart';
 import 'package:unipass/features/explore/listing_detail_screen.dart';
 import 'package:unipass/features/profile/personal_stats.dart';
+import 'package:unipass/features/profile/profile_screen.dart';
+import 'package:unipass/features/profile/profile_service.dart';
 import 'package:unipass/features/profile/saved_controller.dart';
 import 'package:unipass/features/profile/saved_listings_screen.dart';
 import 'package:unipass/features/profile/saved_service.dart';
+
+class _Profile extends ProfileService {
+  _Profile() : super('student');
+
+  @override
+  Future<StudentProfile> read() async =>
+      const StudentProfile('An', '', 'an@example.com', null, null);
+}
 
 class _Service extends SavedService {
   _Service() : super('student');
@@ -16,6 +26,7 @@ class _Service extends SavedService {
   Completer<void>? wait;
   int saves = 0;
   int calls = 0;
+  int? views;
   bool offline = false;
 
   @override
@@ -57,7 +68,7 @@ class _Service extends SavedService {
       'reserved_count': 2,
       'sold_count': 3,
       'gifted_count': 4,
-      'total_views': null,
+      'total_views': views,
       'saved_count': 6,
       'conversation_count': 7,
     };
@@ -143,8 +154,10 @@ void main() {
   }
 
   testWidgets('Tin mờ không mở nhưng vẫn bỏ lưu được', (tester) async {
-    service.rows['1'] = SavedListing('1', DateTime(2027));
+    service.rows['1'] = SavedListing('1', DateTime(2027, 1, 2));
     await open(tester);
+    expect(find.text('Đã lưu ngày 02/01/2027'), findsOneWidget);
+    expect(find.text('Đã lưu ngày 01/02/2027'), findsNothing);
     await tester.tap(find.text('Không còn bán'));
     await tester.pumpAndSettle();
     expect(find.byType(ListingDetailScreen), findsNothing);
@@ -154,14 +167,35 @@ void main() {
     expect(service.rows, isEmpty);
   });
 
+  testWidgets('Tên tin đã giữ chỗ không cho phép mở Chi tiết', (tester) async {
+    service.rows['1'] = SavedListing(
+      '1',
+      DateTime(2027, 1, 2),
+      unavailableTitle: 'Sách đã giữ chỗ',
+    );
+    await open(tester);
+    expect(find.text('Không còn bán'), findsOneWidget);
+    expect(find.textContaining('Đã lưu ngày'), findsNothing);
+    await tester.tap(find.text('Sách đã giữ chỗ'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListingDetailScreen), findsNothing);
+    await tester.tap(find.byTooltip('Bỏ lưu'));
+    await tester.pumpAndSettle();
+    expect(service.rows, isEmpty);
+  });
+
   testWidgets('Chủ tin vừa bán khi danh sách đang mở', (tester) async {
     await service.save('1');
     await open(tester);
-    service.rows['1'] = SavedListing('1', DateTime(2027));
+    service.rows['1'] = SavedListing(
+      '1',
+      DateTime(2027),
+      unavailableTitle: 'Sách',
+    );
     await tester.tap(find.text('Sách'));
     await tester.pumpAndSettle();
     expect(find.byType(ListingDetailScreen), findsNothing);
-    expect(find.text('Sách'), findsNothing);
+    expect(find.text('Sách'), findsOneWidget);
     expect(find.text('Không còn bán'), findsOneWidget);
     await tester.tap(find.byTooltip('Bỏ lưu'));
     await tester.pumpAndSettle();
@@ -212,7 +246,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: PersonalStats(service: service)),
+        home: Scaffold(
+          body: PersonalStats(request: service.stats(), onRetry: () {}),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -220,5 +256,48 @@ void main() {
       expect(find.text(value), findsOneWidget);
     }
     expect(service.calls, 1);
+  });
+
+  testWidgets('Kéo xuống ngay Hồ sơ cập nhật thống kê và thử lại khi lỗi', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    service.views = 12;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfileScreen(
+            service: _Profile(),
+            saved: controller,
+            onEditing: (_) {},
+            onTab: (_) => fail('Không cần đổi tab'),
+            onSignOut: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('12'), findsOneWidget);
+    expect(service.calls, 1);
+
+    Future<void> pull() async {
+      await tester.drag(find.text('Hồ sơ'), const Offset(0, 450));
+      await tester.pumpAndSettle();
+    }
+
+    service.views = 25;
+    await pull();
+    expect(find.text('25'), findsOneWidget);
+    expect(service.calls, 2);
+    service.offline = true;
+    await pull();
+    expect(find.text('Không thể tải thống kê. Thử lại'), findsOneWidget);
+    expect(service.calls, 3);
+    service.offline = false;
+    await tester.tap(find.text('Không thể tải thống kê. Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('25'), findsOneWidget);
+    expect(service.calls, 4);
   });
 }

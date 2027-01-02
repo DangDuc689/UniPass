@@ -65,7 +65,7 @@ class SavedController extends ChangeNotifier {
         return false;
       }
       _items[id] = item;
-      return item.title != null;
+      return item.canOpen;
     } finally {
       _pending.remove(id);
       if (!_disposed) notifyListeners();

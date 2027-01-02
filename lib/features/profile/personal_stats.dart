@@ -1,17 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'saved_service.dart';
-
-class PersonalStats extends StatefulWidget {
-  const PersonalStats({super.key, required this.service});
-  final SavedService service;
-
-  @override
-  State<PersonalStats> createState() => _PersonalStatsState();
-}
-
-class _PersonalStatsState extends State<PersonalStats> {
-  late Future<Map<String, dynamic>> _request = widget.service.stats();
+class PersonalStats extends StatelessWidget {
+  const PersonalStats({
+    super.key,
+    required this.request,
+    required this.onRetry,
+  });
+  final Future<Map<String, dynamic>?> request;
+  final VoidCallback onRetry;
   static const _labels = {
     'active_count': 'Đang bán',
     'reserved_count': 'Đã giữ chỗ',
@@ -33,19 +29,21 @@ class _PersonalStatsState extends State<PersonalStats> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 8),
-        FutureBuilder<Map<String, dynamic>>(
-          future: _request,
+        FutureBuilder<Map<String, dynamic>?>(
+          future: request,
           builder: (context, snapshot) {
-            if (snapshot.hasError) {
+            if (snapshot.connectionState != ConnectionState.done &&
+                !snapshot.hasData) {
+              return const LinearProgressIndicator();
+            }
+            final data = snapshot.data;
+            if (data == null) {
               return TextButton.icon(
-                onPressed: () =>
-                    setState(() => _request = widget.service.stats()),
+                onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Không thể tải thống kê. Thử lại'),
               );
             }
-            if (!snapshot.hasData) return const LinearProgressIndicator();
-            final data = snapshot.requireData;
             return Column(
               children: [
                 for (final entry in _labels.entries)

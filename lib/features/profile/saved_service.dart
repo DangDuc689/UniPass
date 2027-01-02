@@ -5,6 +5,7 @@ class SavedListing {
     this.id,
     this.createdAt, {
     this.title,
+    this.unavailableTitle,
     this.price,
     this.isGift = false,
   });
@@ -12,6 +13,9 @@ class SavedListing {
   final String id;
   final DateTime createdAt;
   final String? title;
+  // Chỉ để nhận diện món đã bán/giữ chỗ, không cấp quyền mở chi tiết.
+  final String? unavailableTitle;
+  bool get canOpen => title != null;
   final int? price;
   final bool isGift;
 
@@ -48,6 +52,41 @@ class SavedService {
     return client;
   }
 
+  Future<List<SavedListing>> _decode(List<Map<String, dynamic>> rows) async {
+    final items = rows.map(SavedListing.fromRow).toList();
+    final ids = [
+      for (final item in items)
+        if (!item.canOpen) item.id,
+    ];
+    if (ids.isEmpty) return items;
+
+    // Lấy tên theo lô. Nếu không có quyền hoặc RPC lỗi, vẫn cho bỏ lưu.
+    try {
+      final titles = await _client
+          .rpc<List<Map<String, dynamic>>>(
+            'saved_unavailable_titles',
+            params: {'target_ids': ids},
+          )
+          .timeout(_timeout);
+      final byId = {
+        for (final row in titles)
+          row['listing_id'] as String: row['title'] as String,
+      };
+      return [
+        for (final item in items)
+          item.canOpen
+              ? item
+              : SavedListing(
+                  item.id,
+                  item.createdAt,
+                  unavailableTitle: byId[item.id],
+                ),
+      ];
+    } catch (_) {
+      return items;
+    }
+  }
+
   Future<List<SavedListing>> read() async {
     // Giữ phép nối trái để tin bị ẩn vẫn có dòng cho phép bỏ lưu.
     final result = <SavedListing>[];
@@ -61,7 +100,7 @@ class SavedService {
           .order('listing_id')
           .range(result.length, result.length + size - 1)
           .timeout(_timeout);
-      result.addAll(rows.map(SavedListing.fromRow));
+      result.addAll(await _decode(rows));
       if (rows.length < size) return result;
     }
   }
@@ -74,7 +113,7 @@ class SavedService {
         .eq('listing_id', listingId)
         .maybeSingle()
         .timeout(_timeout);
-    return row == null ? null : SavedListing.fromRow(row);
+    return row == null ? null : (await _decode([row])).single;
   }
 
   Future<void> save(String listingId) async {

@@ -30,6 +30,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late Future<StudentProfile>? _request = widget.service?.read();
+  late Future<Map<String, dynamic>?> _stats = _readStats();
   StudentProfile? _editing;
 
   void _close(StudentProfile? saved) {
@@ -130,10 +131,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-    if (mounted) setState(() => _statsVersion++);
+    if (mounted) await _refreshStats();
   }
 
-  int _statsVersion = 0;
+  Future<Map<String, dynamic>?> _readStats() async {
+    try {
+      return await widget.saved!.service.stats();
+    } catch (_) {
+      // Khối thống kê có nút thử lại riêng khi mất kết nối.
+      return null;
+    }
+  }
+
+  Future<void> _refreshStats() async {
+    if (widget.saved == null) return;
+    setState(() {
+      _stats = _readStats();
+    });
+    await _stats;
+  }
 
   Widget _row(
     String label,
@@ -185,90 +201,97 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 448),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
-                    children: [
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Hồ sơ',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
+                  child: RefreshIndicator(
+                    onRefresh: _refreshStats,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                      children: [
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Hồ sơ',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      FutureBuilder<StudentProfile>(
-                        future: _request,
-                        builder: (context, snapshot) {
-                          if (snapshot.hasError) {
-                            return Column(
-                              children: [
-                                const Text(
-                                  'Không thể tải hồ sơ. Vui lòng kiểm tra kết nối.',
+                        const SizedBox(height: 24),
+                        FutureBuilder<StudentProfile>(
+                          future: _request,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return Column(
+                                children: [
+                                  const Text(
+                                    'Không thể tải hồ sơ. Vui lòng kiểm tra kết nối.',
+                                  ),
+                                  TextButton(
+                                    onPressed: _refresh,
+                                    child: const Text('Thử lại'),
+                                  ),
+                                ],
+                              );
+                            }
+                            if (!snapshot.hasData) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            return _identity(snapshot.requireData);
+                          },
+                        ),
+                        const SizedBox(height: 24),
+                        _card(
+                          Column(
+                            children: [
+                              _row(
+                                'Tin của tôi',
+                                Icons.sell_outlined,
+                                () => widget.onTab(1),
+                              ),
+                              if (widget.saved != null) ...[
+                                const Divider(
+                                  height: 1,
+                                  color: Color(0xffe3e9e6),
                                 ),
-                                TextButton(
-                                  onPressed: _refresh,
-                                  child: const Text('Thử lại'),
+                                _row(
+                                  'Tin đã lưu',
+                                  Icons.favorite_border,
+                                  _openSaved,
                                 ),
                               ],
-                            );
-                          }
-                          if (!snapshot.hasData) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          return _identity(snapshot.requireData);
-                        },
-                      ),
-                      const SizedBox(height: 24),
-                      _card(
-                        Column(
-                          children: [
-                            _row(
-                              'Tin của tôi',
-                              Icons.sell_outlined,
-                              () => widget.onTab(1),
-                            ),
-                            if (widget.saved != null) ...[
                               const Divider(
                                 height: 1,
                                 color: Color(0xffe3e9e6),
                               ),
                               _row(
-                                'Tin đã lưu',
-                                Icons.favorite_border,
-                                _openSaved,
+                                'Tin nhắn',
+                                Icons.chat_bubble_outline,
+                                () => widget.onTab(2),
                               ),
                             ],
-                            const Divider(height: 1, color: Color(0xffe3e9e6)),
-                            _row(
-                              'Tin nhắn',
-                              Icons.chat_bubble_outline,
-                              () => widget.onTab(2),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      if (widget.saved != null) ...[
-                        _card(
-                          PersonalStats(
-                            key: ValueKey(_statsVersion),
-                            service: widget.saved!.service,
                           ),
                         ),
                         const SizedBox(height: 24),
-                      ],
-                      _card(
-                        _row(
-                          'Đăng xuất',
-                          Icons.logout,
-                          widget.onSignOut,
-                          signOut: true,
+                        if (widget.saved != null) ...[
+                          _card(
+                            PersonalStats(
+                              request: _stats,
+                              onRetry: _refreshStats,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+                        _card(
+                          _row(
+                            'Đăng xuất',
+                            Icons.logout,
+                            widget.onSignOut,
+                            signOut: true,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
