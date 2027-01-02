@@ -8,6 +8,8 @@ import '../chat/data/supabase_chat_repository.dart';
 import '../chat/models/chat_models.dart';
 import '../profile/favorite_button.dart';
 import '../profile/saved_controller.dart';
+import '../reports/listing_report.dart';
+import '../reports/report_button.dart';
 import 'data/explore_repository.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
@@ -38,6 +40,7 @@ class ListingDetailScreen extends StatefulWidget {
     this.currentUserId,
     this.onOpenChat,
     this.chatRepository,
+    this.onSubmitReport,
     this.nowProvider,
   });
 
@@ -49,6 +52,7 @@ class ListingDetailScreen extends StatefulWidget {
   final String? currentUserId;
   final ExploreChatLauncher? onOpenChat;
   final ChatRepository? chatRepository;
+  final SubmitReport? onSubmitReport;
   final DateTime Function()? nowProvider;
 
   @override
@@ -575,6 +579,13 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       listingId: listing.id,
                       ownerId: listing.sellerId,
                     ),
+              reportAction:
+                  (_resolveCurrentUserId(context)?.isNotEmpty ?? false)
+                  ? ReportButton(
+                      listingId: listing.id,
+                      submit: widget.onSubmitReport,
+                    )
+                  : null,
             ),
           ),
           Positioned(

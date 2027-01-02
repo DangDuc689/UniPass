@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unipass/app/auth_gate.dart';
 import 'package:unipass/features/explore/data/explore_repository.dart';
 import 'package:unipass/features/explore/data/explore_sample_data.dart';
 import 'package:unipass/features/explore/explore_screen.dart';
@@ -62,10 +63,13 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: ExploreScreen(
-            repository: InMemoryExploreRepository(initialListings: [item]),
-            saved: controller,
+        home: CurrentUser(
+          id: service.userId,
+          child: Scaffold(
+            body: ExploreScreen(
+              repository: InMemoryExploreRepository(initialListings: [item]),
+              saved: controller,
+            ),
           ),
         ),
       ),
@@ -86,6 +90,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ListingDetailScreen), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
+    await tester.tap(find.byTooltip('Báo cáo tin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gửi báo cáo'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(service.savedIds, {listing.id});
     await tester.tap(find.byTooltip('Bỏ lưu'));
     await tester.pumpAndSettle();
     expect(service.savedIds, isEmpty);
@@ -123,6 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ListingDetailScreen), findsOneWidget);
     expect(heart, findsNothing);
+    expect(find.byTooltip('Báo cáo tin'), findsNothing);
   });
 
   testWidgets('Không hiện tim khi chi tiết xác nhận tin đã bán', (

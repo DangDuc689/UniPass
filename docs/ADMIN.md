@@ -1,4 +1,4 @@
-# Quản trị và phân quyền · Issue #8
+# Quản trị và phân quyền · #8, #22
 
 ## Chạy thử giao diện
 
@@ -12,6 +12,16 @@ flutter run -t tool/admin_demo.dart
 Demo có 5 tin, 5 sinh viên và [7 danh mục](CATEGORIES.md) trong bộ nhớ. Khởi động lại để đặt lại dữ liệu. Nút thoát đóng demo. Trong app chính, nút này đăng xuất khỏi phiên Supabase.
 
 Giao diện dựa trên màn 19, 20, 23 và tab danh mục 21, 22, 27 của [UniPass trên Stitch](https://stitch.google.com/projects/9415431057458934983). Bản demo dùng lại 4 ảnh sản phẩm của #5. Khi thiếu ảnh, app hiện biểu tượng hoặc chữ cái đầu của tên. Kéo danh sách xuống để cập nhật.
+
+## Báo cáo tin vi phạm · #22
+
+Trong demo, mở **Báo cáo**. Tin **Vé sự kiện** có hai lượt, gồm Lừa đảo và Spam. Chọn **Ẩn tin** rồi kiểm tra **Đã xử lý** và tab **Tin đăng**. Với **Tai nghe Sony**, chọn **Bỏ qua** và kiểm tra tin vẫn hiển thị.
+
+Trên database thử đã có #8, chạy [migration báo cáo](../supabase/migrations/20270101000100_listing_reports.sql) rồi [kiểm tra phân quyền](../supabase/checks/check_listing_reports.sql) với ba sinh viên và một Admin chưa khóa. Bài kiểm tra tự hoàn tác. Trong app chính, đăng nhập hai sinh viên khác chủ tin, mở cùng tin ở Khám phá và chạm biểu tượng cờ ở góc phải phía trên ảnh. Gửi hai lý do khác nhau rồi kiểm tra nhóm báo cáo bằng tài khoản Admin.
+
+- **#19** dùng `ReportButton` trong hàng thao tác trên ảnh của màn Stitch 04. Chỉ hiện cho người đăng nhập khác chủ tin. Tab và hộp thoại quản trị dùng lại bố cục các màn 19, 20, 23.
+- **#26** có thể gắn trigger sau khi `public.listing_reports.status` chuyển từ `pending` sang `resolved` hoặc `dismissed`. Dùng `reporter_id`, `listing_id`, `processed_at` để gửi đúng người. Mỗi lượt báo cáo có một dòng riêng.
+- `submit_listing_report` nhận mã tin, lý do và ghi chú tối đa 500 ký tự. RPC lấy người gửi từ phiên. `admin_report_groups` gom báo cáo theo tin và trạng thái. `admin_process_reports` đóng mọi lượt chờ của tin trong cùng giao dịch với `admin_set_hidden` khi chọn ẩn. Nếu chủ tin đã gỡ, Admin vẫn có thể bỏ qua nhóm báo cáo.
 
 ## Chạy với Supabase
 
