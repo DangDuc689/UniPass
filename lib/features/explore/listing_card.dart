@@ -1,13 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../profile/favorite_button.dart';
+import '../profile/saved_controller.dart';
 import 'logic/explore_formatters.dart';
 import 'models/explore_models.dart';
 import 'widgets/explore_image.dart';
 
 class ListingCard extends StatelessWidget {
-  const ListingCard({super.key, required this.listing, this.onTap, this.now});
+  const ListingCard({
+    super.key,
+    required this.listing,
+    this.saved,
+    this.onTap,
+    this.now,
+  });
 
   final ExploreListing listing;
+  final SavedController? saved;
   final VoidCallback? onTap;
   final DateTime? now;
 
@@ -35,6 +44,16 @@ class ListingCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       ExploreImage(imageUrl: listing.coverImageUrl),
+                      if (saved != null && listing.isPubliclyActive)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: FavoriteButton(
+                            controller: saved!,
+                            listingId: listing.id,
+                            ownerId: listing.sellerId,
+                          ),
+                        ),
                       if (listing.isFree)
                         Positioned(
                           top: 8,

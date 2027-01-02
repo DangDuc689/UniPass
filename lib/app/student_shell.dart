@@ -11,6 +11,8 @@ import '../features/explore/explore_screen.dart';
 import '../features/listings/my_listings_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/profile/profile_service.dart';
+import '../features/profile/saved_controller.dart';
+import '../features/profile/saved_service.dart';
 import 'auth_gate.dart';
 
 class StudentShell extends StatefulWidget {
@@ -36,6 +38,7 @@ class _StudentShellState extends State<StudentShell>
   );
 
   int _selectedIndex = 0;
+  SavedController? _saved;
   int _myListingsRefreshTick = 0;
   bool _editing = false;
   bool _restoredTab = false;
@@ -47,6 +50,14 @@ class _StudentShellState extends State<StudentShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _bindSaved();
+  }
+
+  void _bindSaved() {
+    _saved?.dispose();
+    final id = widget.userId;
+    _saved = id == null ? null : SavedController(SavedService(id));
+    unawaited(_saved?.refresh());
   }
 
   @override
@@ -69,6 +80,7 @@ class _StudentShellState extends State<StudentShell>
   @override
   void didUpdateWidget(covariant StudentShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) _bindSaved();
     if (!identical(oldWidget.chatRepository, widget.chatRepository)) {
       _bindUnreadWatcher(_resolveChatRepository(context));
     }
@@ -76,8 +88,11 @@ class _StudentShellState extends State<StudentShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _selectedIndex == 1 && mounted) {
-      setState(() => _myListingsRefreshTick++);
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_saved?.refresh());
+      if (_selectedIndex == 1 && mounted) {
+        setState(() => _myListingsRefreshTick++);
+      }
     }
     final repo = _chatRepository;
     if (repo == null) return;
@@ -93,6 +108,7 @@ class _StudentShellState extends State<StudentShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _saved?.dispose();
     _unreadSub?.cancel();
     final repo = _chatRepository;
     if (repo != null) {
@@ -192,11 +208,13 @@ class _StudentShellState extends State<StudentShell>
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            const ExploreScreen(),
+            ExploreScreen(saved: _saved),
             MyListingsScreen(refreshTrigger: _myListingsRefreshTick),
             InboxScreen(repository: widget.chatRepository),
             if (_selectedIndex == 3)
               ProfileScreen(
+                key: ValueKey(widget.userId),
+                saved: _saved,
                 service: widget.userId == null
                     ? null
                     : ProfileService(widget.userId!),
