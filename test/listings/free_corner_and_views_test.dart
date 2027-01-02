@@ -3,6 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unipass/app/auth_gate.dart';
+import 'package:unipass/features/chat/conversation_screen.dart';
+import 'package:unipass/features/chat/data/in_memory_chat_repository.dart';
+import 'package:unipass/features/chat/logic/chat_formatters.dart';
+import 'package:unipass/features/chat/models/chat_models.dart';
 import 'package:unipass/features/explore/data/listing_explore_repository.dart';
 import 'package:unipass/features/explore/explore_screen.dart';
 import 'package:unipass/features/explore/listing_card.dart';
@@ -679,4 +683,293 @@ void main() {
       },
     );
   });
+
+  group('Kiểm thử hồi quy 4 lỗi bổ sung của Issue #20', () {
+    testWidgets(
+      'Lỗi 1: Thanh thông tin món đồ ghim đầu màn Trò chuyện hiển thị Miễn phí cho tin bán giá 0 và 0 đ cho tin Tìm mua giá 0',
+      (tester) async {
+        expect(formatChatPrice(0, postType: ChatPostType.sell), 'Miễn phí');
+        expect(formatChatPrice(0, postType: ChatPostType.buy), '0 đ');
+        expect(formatChatPrice(50000, postType: ChatPostType.sell), '50.000 đ');
+
+        final store = InMemoryChatStore(
+          users: const {
+            'seller_1': InMemoryChatUser(
+              id: 'seller_1',
+              displayName: 'Lê Quang Dũng',
+            ),
+            'buyer_1': InMemoryChatUser(
+              id: 'buyer_1',
+              displayName: 'Nguyễn Minh Quân',
+            ),
+          },
+          listings: const {
+            'free_ac': InMemoryChatListing(
+              id: 'free_ac',
+              title: 'Máy lạnh tặng',
+              price: 0,
+              postType: ChatPostType.sell,
+              ownerId: 'seller_1',
+            ),
+            'buy_zero_item': InMemoryChatListing(
+              id: 'buy_zero_item',
+              title: 'Tìm mua giáo trình',
+              price: 0,
+              postType: ChatPostType.buy,
+              ownerId: 'seller_1',
+            ),
+          },
+        );
+        final buyerChatRepo = InMemoryChatRepository(
+          store: store,
+          currentUserId: 'buyer_1',
+        );
+
+        final freeConv = await buyerChatRepo.openOrCreateConversation(
+          const ChatStartRequest(
+            listingId: 'free_ac',
+            sellerId: 'seller_1',
+            listingTitle: 'Máy lạnh tặng',
+            listingPrice: 0,
+            listingPostType: ChatPostType.sell,
+            sellerName: 'Lê Quang Dũng',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ConversationScreen(
+              conversation: freeConv,
+              repository: buyerChatRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Miễn phí'), findsOneWidget);
+        expect(find.text('0 đ'), findsNothing);
+
+        final buyConv = await buyerChatRepo.openOrCreateConversation(
+          const ChatStartRequest(
+            listingId: 'buy_zero_item',
+            sellerId: 'seller_1',
+            listingTitle: 'Tìm mua giáo trình',
+            listingPrice: 0,
+            listingPostType: ChatPostType.buy,
+            sellerName: 'Lê Quang Dũng',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ConversationScreen(
+              conversation: buyConv,
+              repository: buyerChatRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('0 đ'), findsOneWidget);
+        expect(find.text('Miễn phí'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Lỗi 2: Đổi qua lại Đăng bán <-> Tìm mua với giá 0 tự xóa lỗi đỏ và báo lỗi lại ngay',
+      (tester) async {
+        final repo = InMemoryListingRepository(
+          initialListings: const [],
+          currentOwnerProvider: () =>
+              const ListingOwner(id: 'seller_1', displayName: 'Sinh viên A'),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ListingFormScreen(
+              mode: ListingFormMode.create,
+              repository: repo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final priceField = find.descendant(
+          of: find.byKey(const Key('listing_price_field')),
+          matching: find.byType(TextField),
+        );
+        const zeroSellError =
+            'Giá bán phải lớn hơn 0 hoặc bật Cho tặng miễn phí';
+
+        // 1. Nhập 0 ở Đăng bán -> hiện lỗi đỏ.
+        await tester.enterText(priceField, '0');
+        await tester.pump();
+        expect(find.text(zeroSellError), findsOneWidget);
+
+        // 2. Chuyển sang Tìm mua -> công tắc ẩn và lỗi đỏ biến mất ngay.
+        await tester.ensureVisible(find.text('Tìm mua'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Tìm mua'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('listing_free_gift_switch')), findsNothing);
+        expect(find.text(zeroSellError), findsNothing);
+
+        // 3. Chuyển ngược về Đăng bán khi ô giá vẫn là 0 -> báo lỗi lại ngay.
+        await tester.ensureVisible(find.text('Đăng bán'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Đăng bán'));
+        await tester.pumpAndSettle();
+        expect(find.text(zeroSellError), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Lỗi 3: Đổi Trạng thái bán tại Tin của tôi giữ nguyên số lượt xem, không nháy về 0',
+      (tester) async {
+        final now = DateTime(2027, 1, 2, 10);
+        final repo = _ZeroViewOnUpdateListingRepository(
+          initialListings: [
+            Listing(
+              id: 'viewed_item',
+              postType: ListingPostType.sell,
+              title: 'Giáo trình có sẵn lượt xem',
+              categoryId: 'textbooks',
+              price: 70000,
+              condition: ListingCondition.likeNew,
+              description: 'Sách sạch đẹp.',
+              imageUrls: const ['local://test/cover.png'],
+              ownerId: 'owner_a',
+              ownerName: 'Chủ tin A',
+              saleStatus: ListingSaleStatus.active,
+              viewCount: 5,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          currentOwnerProvider: () =>
+              const ListingOwner(id: 'owner_a', displayName: 'Chủ tin A'),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CurrentUser(
+              id: 'owner_a',
+              child: Scaffold(body: MyListingsScreen(repository: repo)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('5 lượt xem'), findsOneWidget);
+
+        // Bấm đổi sang Đã giữ chỗ: kiểm tra ngay ở frame cập nhật đầu tiên không bị tụt về 0.
+        await tester.tap(
+          find.byKey(const ValueKey('listing_status_viewed_item_reserved')),
+        );
+        await tester.pump();
+        expect(find.text('0 lượt xem'), findsNothing);
+        expect(find.text('5 lượt xem'), findsOneWidget);
+
+        await tester.pumpAndSettle();
+        expect(find.text('0 lượt xem'), findsNothing);
+        expect(find.text('5 lượt xem'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Lỗi 4: Tăng refreshTrigger khi chuyển lại tab Tin của tôi tự cập nhật lượt xem mới từ backend',
+      (tester) async {
+        final now = DateTime(2027, 1, 2, 10);
+        final repo = _ServerSideViewIncrementRepository(
+          listing: Listing(
+            id: 'auto_refresh_item',
+            postType: ListingPostType.sell,
+            title: 'Đèn bàn học',
+            categoryId: 'household',
+            price: 0,
+            condition: ListingCondition.good,
+            description: 'Tặng lại cho bạn sinh viên.',
+            imageUrls: const ['local://test/cover.png'],
+            ownerId: 'owner_a',
+            ownerName: 'Chủ tin A',
+            saleStatus: ListingSaleStatus.active,
+            viewCount: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+        Future<void> pumpWithTick(int tick) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: CurrentUser(
+                id: 'owner_a',
+                child: Scaffold(
+                  body: MyListingsScreen(
+                    repository: repo,
+                    refreshTrigger: tick,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await pumpWithTick(0);
+        expect(find.text('1 lượt xem'), findsOneWidget);
+
+        // Giả lập có tài khoản khác xem tin trên máy khác (không có notifyListeners cục bộ).
+        repo.serverViewCount = 3;
+
+        // Chuyển sang lại tab Tin của tôi -> StudentShell tăng refreshTrigger -> tự cập nhật số lượt xem.
+        await pumpWithTick(1);
+        expect(find.text('3 lượt xem'), findsOneWidget);
+      },
+    );
+  });
+}
+
+class _ZeroViewOnUpdateListingRepository extends InMemoryListingRepository {
+  _ZeroViewOnUpdateListingRepository({
+    super.initialListings,
+    super.currentOwnerProvider,
+  });
+
+  @override
+  Future<Listing> updateSaleStatus({
+    required String listingId,
+    required ListingSaleStatus saleStatus,
+  }) async {
+    final updated = await super.updateSaleStatus(
+      listingId: listingId,
+      saleStatus: saleStatus,
+    );
+    // Mô phỏng bản ghi trả về từ PATCH public.listings chưa kèm view_count.
+    return updated.copyWith(viewCount: 0);
+  }
+}
+
+class _ServerSideViewIncrementRepository extends InMemoryListingRepository {
+  _ServerSideViewIncrementRepository({required Listing listing})
+    : serverViewCount = listing.viewCount,
+      super(
+        initialListings: [listing],
+        currentOwnerProvider: () =>
+            ListingOwner(id: listing.ownerId, displayName: listing.ownerName),
+      );
+
+  int serverViewCount;
+
+  @override
+  Future<List<Listing>> getListingsByOwner(
+    String ownerId, {
+    bool includeRemoved = false,
+  }) async {
+    final items = await super.getListingsByOwner(
+      ownerId,
+      includeRemoved: includeRemoved,
+    );
+    return [for (final item in items) item.copyWith(viewCount: serverViewCount)];
+  }
 }

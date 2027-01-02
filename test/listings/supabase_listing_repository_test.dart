@@ -109,7 +109,7 @@ void main() {
     expect(listingsGet.query['owner_id'], 'eq.$ownerId');
     expect(listingsGet.query['sale_status'], 'neq.removed');
 
-    // 2. Đổi trạng thái bán chỉ gửi cột sale_status, giữ nguyên is_hidden_by_admin.
+    // 2. Đổi trạng thái bán chỉ gửi cột sale_status, giữ nguyên is_hidden_by_admin và viewCount.
     final reserved = await repo.updateSaleStatus(
       listingId: listingId,
       saleStatus: ListingSaleStatus.reserved,
@@ -117,6 +117,7 @@ void main() {
     expect(reserved.saleStatus, ListingSaleStatus.reserved);
     expect(reserved.isHiddenByAdmin, isTrue);
     expect(reserved.isPubliclyActive, isFalse);
+    expect(reserved.viewCount, 4);
     expect(requests.last.method, 'PATCH');
     expect(requests.last.body, {'sale_status': 'reserved'});
 
