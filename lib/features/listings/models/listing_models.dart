@@ -130,6 +130,7 @@ class Listing {
     this.ownerSchool,
     required this.saleStatus,
     this.isHiddenByAdmin = false,
+    this.viewCount = 0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -154,11 +155,17 @@ class Listing {
   /// Trạng thái ẩn do kiểm duyệt (do Admin / phần D quản lý độc lập).
   final bool isHiddenByAdmin;
 
+  /// Tổng lượt xem tin (mỗi tài khoản tính tối đa 1 lượt/tin, không tính chủ tin).
+  final int viewCount;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
   /// Ảnh bìa là ảnh đầu tiên trong danh sách.
   String? get coverImageUrl => imageUrls.isEmpty ? null : imageUrls.first;
+
+  /// Tin cho tặng miễn phí: tin đăng bán có giá 0 đ (không thêm cột mới).
+  bool get isFree => postType == ListingPostType.sell && price == 0;
 
   /// Tin chỉ xuất hiện công khai trong danh sách đang bán khi đang bán và không bị ẩn.
   bool get isPubliclyActive =>
@@ -178,6 +185,7 @@ class Listing {
     String? ownerSchool,
     ListingSaleStatus? saleStatus,
     bool? isHiddenByAdmin,
+    int? viewCount,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -195,6 +203,7 @@ class Listing {
       ownerSchool: ownerSchool ?? this.ownerSchool,
       saleStatus: saleStatus ?? this.saleStatus,
       isHiddenByAdmin: isHiddenByAdmin ?? this.isHiddenByAdmin,
+      viewCount: viewCount ?? this.viewCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -215,6 +224,7 @@ class Listing {
       'ownerSchool': ownerSchool,
       'saleStatus': saleStatus.code,
       'isHiddenByAdmin': isHiddenByAdmin,
+      'viewCount': viewCount,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -240,6 +250,7 @@ class Listing {
       ownerSchool: map['ownerSchool']?.toString(),
       saleStatus: ListingSaleStatus.fromCode(map['saleStatus']?.toString()),
       isHiddenByAdmin: map['isHiddenByAdmin'] == true,
+      viewCount: (map['viewCount'] as num?)?.toInt() ?? 0,
       createdAt:
           DateTime.tryParse((map['createdAt'] ?? '').toString()) ??
           DateTime.now(),
@@ -259,6 +270,7 @@ class ListingListQuery {
     this.searchQuery,
     this.categoryId,
     this.postType,
+    this.onlyFree = false,
     this.minPrice,
     this.maxPrice,
     this.sortOrder = ListingSortOrder.newest,
@@ -267,6 +279,7 @@ class ListingListQuery {
   final String? searchQuery;
   final String? categoryId;
   final ListingPostType? postType;
+  final bool onlyFree;
   final int? minPrice;
   final int? maxPrice;
   final ListingSortOrder sortOrder;

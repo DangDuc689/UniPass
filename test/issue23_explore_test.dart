@@ -107,6 +107,18 @@ void main() {
     expect(find.byTooltip('Lưu tin'), findsOneWidget);
   });
 
+  testWidgets('Thẻ miễn phí vẫn có thể lưu mà không che nhãn', (tester) async {
+    final item = listing.copyWith(postType: ExplorePostType.sell, price: 0);
+    await explore(tester, item);
+    final badge = find.byKey(ValueKey('listing_card_free_badge_${item.id}'));
+    final heart = find.byTooltip('Lưu tin');
+    expect(tester.getRect(badge).overlaps(tester.getRect(heart)), isFalse);
+    await tester.tap(heart);
+    await tester.pumpAndSettle();
+    expect(service.savedIds, {item.id});
+    expect(badge, findsOneWidget);
+  });
+
   testWidgets('Chạm lại trong lúc lưu không mở thẻ hay gửi thêm yêu cầu', (
     tester,
   ) async {

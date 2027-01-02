@@ -25,6 +25,13 @@ abstract interface class ExploreRepository {
   /// để màn Chi tiết hiển thị đúng thông báo nếu tin không còn công khai, hoặc
   /// `null` nếu tin không tồn tại / backend ẩn hoàn toàn khỏi người xem.
   Future<ExploreListing?> getListingById(String listingId);
+
+  /// Ghi nhận lượt xem khi mở Chi tiết tin (mỗi tài khoản 1 lượt/tin, bỏ qua chủ tin,
+  /// tin bị ẩn hoặc đã gỡ) và trả về tổng lượt xem hiện tại.
+  Future<int?> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  });
 }
 
 /// Nguồn dữ liệu mẫu trong bộ nhớ dùng khi chạy độc lập và kiểm thử.
@@ -43,6 +50,18 @@ class InMemoryExploreRepository implements ExploreRepository {
 
   final List<ExploreListing> _listings;
   final List<ExploreCategory> _categories;
+  final Map<String, Set<String>> _viewersByListing = <String, Set<String>>{};
+
+  int _effectiveViewCount(ExploreListing listing) {
+    return listing.viewCount + (_viewersByListing[listing.id]?.length ?? 0);
+  }
+
+  ExploreListing _withViewCount(ExploreListing listing) {
+    final count = _effectiveViewCount(listing);
+    return count == listing.viewCount
+        ? listing
+        : listing.copyWith(viewCount: count);
+  }
 
   /// Đọc đồng bộ danh mục đang hoạt động cho lần dựng đầu tiên khi chạy mẫu.
   List<ExploreCategory> getActiveCategoriesSync() {
@@ -55,7 +74,7 @@ class InMemoryExploreRepository implements ExploreRepository {
   List<ExploreListing> getPublicListingsSync({
     ExploreFilter filter = const ExploreFilter(),
   }) {
-    return filterAndSortListings(_listings, filter);
+    return filterAndSortListings(_listings.map(_withViewCount), filter);
   }
 
   @override
@@ -74,8 +93,33 @@ class InMemoryExploreRepository implements ExploreRepository {
   Future<ExploreListing?> getListingById(String listingId) async {
     for (final listing in _listings) {
       if (listing.id == listingId) {
-        return listing;
+        return _withViewCount(listing);
       }
+    }
+    return null;
+  }
+
+  @override
+  Future<int?> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    for (final listing in _listings) {
+      if (listing.id != listingId) continue;
+      final viewer = viewerUserId?.trim() ?? '';
+      final isOwner = viewer.isNotEmpty && viewer == listing.sellerId;
+
+      if (viewer.isNotEmpty && !isOwner && listing.isPubliclyActive) {
+        _viewersByListing
+            .putIfAbsent(listingId, () => <String>{})
+            .add(viewer);
+      }
+
+      if ((isOwner && listing.saleStatus != ExploreSaleStatus.removed) ||
+          listing.isPubliclyActive) {
+        return _effectiveViewCount(listing);
+      }
+      return 0;
     }
     return null;
   }

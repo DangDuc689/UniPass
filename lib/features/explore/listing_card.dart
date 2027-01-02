@@ -23,7 +23,7 @@ class ListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final priceText = formatVnd(listing.price);
+    final priceText = formatExploreListingPrice(listing);
     final subtitle = formatListingCardSubtitle(listing, now: now);
 
     return Material(
@@ -52,6 +52,32 @@ class ListingCard extends StatelessWidget {
                             controller: saved!,
                             listingId: listing.id,
                             ownerId: listing.sellerId,
+                          ),
+                        ),
+                      if (listing.isFree)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            key: ValueKey(
+                              'listing_card_free_badge_${listing.id}',
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF006B58),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'Miễn phí',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                     ],

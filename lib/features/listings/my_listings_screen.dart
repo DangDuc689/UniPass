@@ -27,12 +27,16 @@ class MyListingsScreen extends StatefulWidget {
     this.ownerProvider,
     this.galleryPicker,
     this.imageUploader,
+    this.refreshTrigger = 0,
   });
 
   final ListingRepository? repository;
   final CurrentListingOwnerProvider? ownerProvider;
   final ListingGalleryPicker? galleryPicker;
   final ListingImageUploader? imageUploader;
+
+  /// Tăng giá trị này mỗi khi người dùng mở/chuyển lại tab Tin của tôi để tự làm mới ngầm.
+  final int refreshTrigger;
 
   @override
   State<MyListingsScreen> createState() => _MyListingsScreenState();
@@ -65,6 +69,8 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     if (oldWidget.repository != widget.repository ||
         oldWidget.ownerProvider != widget.ownerProvider) {
       _syncRepositoryAndOwner(forceReload: true);
+    } else if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      _loadMyListings(showLoader: false);
     }
   }
 
@@ -282,7 +288,14 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
       setState(() {
         _myListings = [
           for (final item in _myListings)
-            if (item.id == updated.id) updated else item,
+            if (item.id == updated.id)
+              updated.copyWith(
+                viewCount: updated.viewCount > 0
+                    ? updated.viewCount
+                    : item.viewCount,
+              )
+            else
+              item,
         ];
       });
       _showSnackBar(
@@ -659,8 +672,10 @@ class _MyListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isBusy = isUpdatingStatus || isRemoving;
-    final formattedPrice =
-        '${ListingFormValidator.formatPrice(listing.price)} đ';
+    final formattedPrice = ListingFormValidator.formatListingPrice(
+      listing.price,
+      postType: listing.postType,
+    );
     final categoryLabel = listingCategoryLabel(
       listing.categoryId,
       categories: categories,
@@ -704,6 +719,13 @@ class _MyListingCard extends StatelessWidget {
                           backgroundColor: const Color(0xFFF3F4F6),
                           textColor: ListingFormColors.textSecondary,
                         ),
+                        if (listing.isFree)
+                          _StatusBadge(
+                            key: ValueKey('listing_free_badge_${listing.id}'),
+                            label: 'Miễn phí',
+                            backgroundColor: const Color(0xFFDCF9F1),
+                            textColor: ListingFormColors.primary,
+                          ),
                         if (listing.isHiddenByAdmin)
                           const _StatusBadge(
                             label: 'Bị ẩn do kiểm duyệt',
@@ -739,6 +761,26 @@ class _MyListingCard extends StatelessWidget {
                         fontSize: 12.5,
                         color: ListingFormColors.textSecondary,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      key: ValueKey('listing_views_${listing.id}'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.visibility_outlined,
+                          size: 14,
+                          color: ListingFormColors.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${listing.viewCount} lượt xem',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: ListingFormColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

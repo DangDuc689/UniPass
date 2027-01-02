@@ -60,12 +60,17 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   String? _conditionError;
   String? _descriptionError;
 
+  bool _isFreeGift = false;
+  String _savedPaidPriceText = '';
+
   bool _hasAttemptedSubmit = false;
   bool _isPickingPhoto = false;
   bool _isSubmitting = false;
   int _photoSequence = 0;
 
   bool get _isCreateMode => widget.mode == ListingFormMode.create;
+  bool get _isSellPost => _postType == ListingPostType.sell;
+  bool get _requirePositivePrice => _isSellPost && !_isFreeGift;
 
   @override
   void initState() {
@@ -82,10 +87,15 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     _categories = _buildEffectiveCategories(existing?.categoryId);
     if (existing != null) {
       _postType = existing.postType;
+      _isFreeGift = existing.isFree;
       _titleController = TextEditingController(text: existing.title);
-      _priceController = TextEditingController(
-        text: ListingFormValidator.formatPrice(existing.price),
-      );
+      final initialPriceText = _isFreeGift
+          ? '0'
+          : ListingFormValidator.formatPrice(existing.price);
+      if (!_isFreeGift && existing.price > 0) {
+        _savedPaidPriceText = initialPriceText;
+      }
+      _priceController = TextEditingController(text: initialPriceText);
       _descriptionController = TextEditingController(
         text: existing.description,
       );
@@ -329,11 +339,86 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     setState(() => _titleError = ListingFormValidator.validateTitle(value));
   }
 
+  void _handleFreeGiftChanged(bool enabled) {
+    if (_isSubmitting || !_isSellPost) return;
+    setState(() {
+      if (enabled) {
+        final currentText = _priceController.text.trim();
+        final parsed = ListingFormValidator.parsePrice(currentText);
+        if (parsed != null && parsed > 0) {
+          _savedPaidPriceText = currentText;
+        }
+        _isFreeGift = true;
+        _priceController.text = '0';
+        _priceError = null;
+      } else {
+        _isFreeGift = false;
+        _priceController.text = _savedPaidPriceText;
+        _priceError = _hasAttemptedSubmit
+            ? ListingFormValidator.validatePrice(
+                _priceController.text,
+                requirePositive: true,
+              )
+            : null;
+      }
+    });
+  }
+
+  void _handlePostTypeChanged(bool isSelling) {
+    if (_isSubmitting) return;
+    setState(() {
+      _postType = isSelling ? ListingPostType.sell : ListingPostType.buy;
+      if (!isSelling && _isFreeGift) {
+        _isFreeGift = false;
+        _priceController.text = _savedPaidPriceText;
+      }
+
+      final trimmed = _priceController.text.trim();
+      final parsed = ListingFormValidator.parsePrice(trimmed);
+      if (trimmed.isEmpty && !_hasAttemptedSubmit) {
+        _priceError = null;
+      } else if (!isSelling) {
+        final shouldValidate =
+            _hasAttemptedSubmit ||
+            _priceError != null ||
+            trimmed.startsWith('-');
+        _priceError = shouldValidate
+            ? ListingFormValidator.validatePrice(
+                trimmed,
+                requirePositive: false,
+              )
+            : null;
+      } else {
+        final shouldValidate =
+            _hasAttemptedSubmit ||
+            _priceError != null ||
+            trimmed.startsWith('-') ||
+            (_requirePositivePrice && parsed == 0);
+        _priceError = shouldValidate
+            ? ListingFormValidator.validatePrice(
+                trimmed,
+                requirePositive: _requirePositivePrice,
+              )
+            : null;
+      }
+    });
+  }
+
   void _handlePriceChanged(String value) {
-    final validationError = ListingFormValidator.validatePrice(value);
+    final validationError = ListingFormValidator.validatePrice(
+      value,
+      requirePositive: _requirePositivePrice,
+    );
     final trimmed = value.trim();
+    final parsed = ListingFormValidator.parsePrice(trimmed);
+    if (_isSellPost && !_isFreeGift && parsed != null && parsed > 0) {
+      _savedPaidPriceText = trimmed;
+    }
     final shouldShowImmediately =
-        _hasAttemptedSubmit || trimmed.startsWith('-') || _priceError != null;
+        _hasAttemptedSubmit ||
+        trimmed.startsWith('-') ||
+        (_requirePositivePrice && parsed == 0) ||
+        _priceError != null;
     if (!shouldShowImmediately) return;
 
     setState(() {
@@ -360,6 +445,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       priceText: _priceController.text,
       condition: _selectedCondition,
       description: _descriptionController.text,
+      requirePositivePrice: _requirePositivePrice,
     );
 
     setState(() {
@@ -506,14 +592,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                         if (_isCreateMode) ...[
                           ListingPostTypeSwitch(
                             isSelling: _postType == ListingPostType.sell,
-                            onChanged: (isSelling) {
-                              if (_isSubmitting) return;
-                              setState(() {
-                                _postType = isSelling
-                                    ? ListingPostType.sell
-                                    : ListingPostType.buy;
-                              });
-                            },
+                            onChanged: _handlePostTypeChanged,
                           ),
                           const SizedBox(height: 20),
                         ],
@@ -560,16 +639,24 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                                 },
                         ),
                         const SizedBox(height: 18),
+                        if (_isSellPost) ...[
+                          ListingFreeGiftSwitch(
+                            value: _isFreeGift,
+                            enabled: !_isSubmitting,
+                            onChanged: _handleFreeGiftChanged,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                         ListingTextField(
-                          label:
-                              _isCreateMode && _postType == ListingPostType.buy
+                          key: const Key('listing_price_field'),
+                          label: _postType == ListingPostType.buy
                               ? 'Ngân sách dự kiến'
                               : 'Giá bán',
                           controller: _priceController,
                           hintText: '85.000',
                           suffixText: 'đ',
                           errorText: _priceError,
-                          enabled: !_isSubmitting,
+                          enabled: !_isSubmitting && !(_isSellPost && _isFreeGift),
                           keyboardType: const TextInputType.numberWithOptions(
                             signed: true,
                           ),

@@ -45,6 +45,17 @@ class ListingExploreRepository implements ExploreRepository {
     return _toExploreListing(listing, sellers[listing.id]);
   }
 
+  @override
+  Future<int?> recordListingView(
+    String listingId, {
+    String? viewerUserId,
+  }) async {
+    return listingRepository.recordListingView(
+      listingId,
+      viewerUserId: viewerUserId,
+    );
+  }
+
   Future<Map<String, ({String name, String? school})>> _loadMissingSellers(
     List<Listing> listings,
   ) async {
@@ -109,6 +120,7 @@ class ListingExploreRepository implements ExploreRepository {
       sellerSchool: sellerSchool,
       saleStatus: ExploreSaleStatus.fromCode(listing.saleStatus.code),
       isHiddenByAdmin: listing.isHiddenByAdmin,
+      viewCount: listing.viewCount,
       createdAt: listing.createdAt,
     );
   }

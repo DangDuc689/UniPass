@@ -122,6 +122,87 @@ class _ToggleSegment extends StatelessWidget {
   }
 }
 
+/// Công tắc bật/tắt "Cho tặng miễn phí" trong biểu mẫu đăng và sửa tin bán.
+class ListingFreeGiftSwitch extends StatelessWidget {
+  const ListingFreeGiftSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: value
+          ? ListingFormColors.addPhotoFill
+          : ListingFormColors.fieldFill,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: enabled ? () => onChanged(!value) : null,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: value
+                  ? ListingFormColors.primary
+                  : ListingFormColors.fieldBorder,
+              width: value ? 1.5 : 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.card_giftcard_rounded,
+                size: 20,
+                color: ListingFormColors.primary,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cho tặng miễn phí',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: ListingFormColors.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Đặt giá về 0 đ và hiển thị ở mục Miễn phí',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ListingFormColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                key: const Key('listing_free_gift_switch'),
+                value: value,
+                onChanged: enabled ? onChanged : null,
+                activeThumbColor: ListingFormColors.primary,
+                activeTrackColor: ListingFormColors.toggleActiveFill,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Nhãn tiêu đề cho từng trường nhập liệu.
 class ListingFieldLabel extends StatelessWidget {
   const ListingFieldLabel(this.text, {super.key});
@@ -225,9 +306,11 @@ class ListingTextField extends StatelessWidget {
           minLines: minLines,
           maxLines: maxLines,
           onChanged: onChanged,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.5,
-            color: ListingFormColors.textPrimary,
+            color: enabled
+                ? ListingFormColors.textPrimary
+                : ListingFormColors.textSecondary,
             height: 1.4,
           ),
           decoration: InputDecoration(
@@ -237,7 +320,9 @@ class ListingTextField extends StatelessWidget {
               color: ListingFormColors.textSecondary.withValues(alpha: 0.7),
             ),
             filled: true,
-            fillColor: ListingFormColors.fieldFill,
+            fillColor: enabled
+                ? ListingFormColors.fieldFill
+                : const Color(0xFFF3F6F5),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,

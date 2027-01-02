@@ -86,7 +86,9 @@ List<ExploreListing> filterAndSortListings(
     // Luôn loại tin đã bán, đã giữ chỗ, đã gỡ hoặc bị kiểm duyệt ẩn.
     if (!listing.isPubliclyActive) return false;
 
-    if (filter.postType != null && listing.postType != filter.postType) {
+    if (filter.onlyFree) {
+      if (!listing.isFree) return false;
+    } else if (filter.postType != null && listing.postType != filter.postType) {
       return false;
     }
 
@@ -101,19 +103,25 @@ List<ExploreListing> filterAndSortListings(
       return false;
     }
 
-    if (filter.minPrice != null && listing.price < filter.minPrice!) {
-      return false;
-    }
+    if (!filter.onlyFree) {
+      if (filter.minPrice != null && listing.price < filter.minPrice!) {
+        return false;
+      }
 
-    if (filter.maxPrice != null && listing.price > filter.maxPrice!) {
-      return false;
+      if (filter.maxPrice != null && listing.price > filter.maxPrice!) {
+        return false;
+      }
     }
 
     return true;
   }).toList();
 
+  final effectiveSort = filter.onlyFree
+      ? ExploreSortOrder.newest
+      : filter.sortOrder;
+
   filtered.sort((a, b) {
-    switch (filter.sortOrder) {
+    switch (effectiveSort) {
       case ExploreSortOrder.newest:
         final timeCompare = b.createdAt.compareTo(a.createdAt);
         return timeCompare != 0 ? timeCompare : a.id.compareTo(b.id);
