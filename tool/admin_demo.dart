@@ -95,6 +95,7 @@ class DemoAdminRepository implements AdminRepository {
   final _listings = <AdminListing>[
     const AdminListing(
       id: 'ticket',
+      isRecent: true,
       title: 'Vé sự kiện',
       ownerName: 'Tuấn Kiệt',
       saleStatus: 'active',
@@ -102,6 +103,7 @@ class DemoAdminRepository implements AdminRepository {
     ),
     const AdminListing(
       id: 'book',
+      isRecent: true,
       coverPath: 'assets/explore/calculus.jpg',
       title: 'Giáo trình Giải tích 1',
       ownerName: 'Minh Anh',
@@ -110,6 +112,8 @@ class DemoAdminRepository implements AdminRepository {
     ),
     const AdminListing(
       id: 'lamp',
+      isRecent: true,
+      isFree: true,
       coverPath: 'assets/explore/desk_lamp.jpg',
       title: 'Đèn bàn học',
       ownerName: 'Hoàng Nam',
@@ -136,12 +140,14 @@ class DemoAdminRepository implements AdminRepository {
   final _accounts = <AdminAccount>[
     const AdminAccount(
       id: 'ma',
+      isRecent: true,
       displayName: 'Minh Anh',
       email: 'minhanh@example.com',
       isLocked: false,
     ),
     const AdminAccount(
       id: 'hn',
+      isRecent: true,
       displayName: 'Hoàng Nam',
       email: 'hoangnam@example.com',
       isLocked: false,
@@ -167,6 +173,42 @@ class DemoAdminRepository implements AdminRepository {
   ];
 
   @override
+  Future<AdminOverview> getOverview() async {
+    final since = DateTime.now().subtract(const Duration(days: 7));
+    final pending = _reports.where((r) => r.status == ReportStatus.pending);
+    final hidden = _listings.where((l) => l.isHidden).length;
+    return AdminOverview(
+      since: since,
+      counts: {
+        AdminMetric.listings: _listings.length,
+        AdminMetric.visible: _listings.length - hidden,
+        AdminMetric.hidden: hidden,
+        AdminMetric.recentListings: _listings.where((l) => l.isRecent).length,
+        AdminMetric.free: _listings.where((l) => l.isFree).length,
+        AdminMetric.pending: pending.length,
+        AdminMetric.resolved: _reports
+            .where(
+              (r) =>
+                  r.status == ReportStatus.resolved && !r.time.isBefore(since),
+            )
+            .length,
+        AdminMetric.students: _accounts.length,
+        AdminMetric.locked: _accounts.where((a) => a.isLocked).length,
+        AdminMetric.recentStudents: _accounts.where((a) => a.isRecent).length,
+      },
+      latestReports: [
+        for (final report in pending.take(5))
+          (
+            listingId: report.listingId,
+            title: _listings.firstWhere((l) => l.id == report.listingId).name,
+            reason: report.detail.reason,
+          ),
+      ],
+      latestListings: _listings.take(5).toList(),
+    );
+  }
+
+  @override
   Future<List<AdminListing>> getListings() async =>
       List.unmodifiable(_listings);
   @override
@@ -182,6 +224,8 @@ class DemoAdminRepository implements AdminRepository {
       ownerName: row.ownerName,
       saleStatus: row.saleStatus,
       isHidden: hidden,
+      isRecent: row.isRecent,
+      isFree: row.isFree,
       coverPath: row.photoPath,
     );
   }
@@ -195,6 +239,7 @@ class DemoAdminRepository implements AdminRepository {
       displayName: row.name,
       email: row.email,
       isLocked: locked,
+      isRecent: row.isRecent,
     );
   }
 

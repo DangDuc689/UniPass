@@ -22,6 +22,30 @@ void main() {
           ? request.uri.queryParameters
           : jsonDecode(body);
       final result = switch (key) {
+        'POST admin_overview' => {
+          'since': '2026-12-25T01:02:03Z',
+          'listings': {
+            'total': 11,
+            'visible': 8,
+            'hidden': 3,
+            'recent': 2,
+            'free': 1,
+          },
+          'reports': {'pending': 3, 'resolved': 7},
+          'students': {'total': 6, 'locked': 1, 'recent': 2},
+          'latest_reports': [
+            {'listing_id': 'l1', 'title': 'Sách', 'reason': 'fraud'},
+          ],
+          'latest_listings': [
+            {
+              'id': 'l1',
+              'title': 'Sách',
+              'owner_name': 'Anh',
+              'sale_status': 'active',
+              'is_hidden_by_admin': false,
+            },
+          ],
+        },
         'POST admin_report_groups' => [
           {
             'id': 'l1',
@@ -35,20 +59,23 @@ void main() {
             ],
           },
         ],
-        'POST admin_students' => [
+        'POST admin_student_rows' => [
           {
             'id': 's1',
             'display_name': 'Anh',
             'email': 'a@example.com',
             'is_locked': false,
+            'is_recent': true,
           },
         ],
-        'POST admin_listings' => [
+        'POST admin_listing_rows' => [
           {
             'id': 'l1',
             'title': 'Giáo trình',
             'owner_name': 'Anh',
             'is_hidden_by_admin': true,
+            'is_free': true,
+            'is_recent': false,
             'sale_status': 'sold',
           },
         ],
@@ -72,6 +99,23 @@ void main() {
     );
     addTearDown(client.dispose);
     final repo = SupabaseAdminRepository(client);
+    final overview = await repo.getOverview();
+    expect(calls.keys, ['POST admin_overview']);
+    expect(overview.counts[AdminMetric.free], 1);
+    expect(overview.counts[AdminMetric.pending], 3);
+    expect(overview.counts[AdminMetric.locked], 1);
+    expect(overview.latestReports.single.reason, ReportReason.fraud);
+    expect(overview.latestListings.single.id, 'l1');
+    await repo.getReports(
+      ReportStatus.resolved,
+      since: overview.since,
+      listingId: 'l1',
+    );
+    expect(calls['POST admin_report_groups'], {
+      'report_status': 'resolved',
+      'since_time': '2026-12-25T01:02:03.000Z',
+      'target_id': 'l1',
+    });
     await SupabaseReportRepository(client)
         .submit('l1', ReportReason.wrongCategory, 'Sai');
     expect(calls['POST submit_listing_report'], {
@@ -90,9 +134,11 @@ void main() {
     });
     final listing = (await repo.getListings()).single;
     expect(listing.isHidden, isTrue);
+    expect(listing.isFree, isTrue);
     expect(listing.saleLabel, 'Đã bán');
     final account = (await repo.getAccounts()).single;
     expect(account.email, 'a@example.com');
+    expect(account.isRecent, isTrue);
     await repo.setHidden(listing.id, false);
     await repo.setLocked(account.id, true);
     expect(calls['POST admin_set_hidden'], {
