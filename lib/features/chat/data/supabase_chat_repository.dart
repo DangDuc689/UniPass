@@ -236,6 +236,7 @@ class SupabaseChatRepository implements ChatRepository {
         createdAt: DateTime.now(),
         listingTitle: request.listingTitle,
         listingPrice: request.listingPrice,
+        listingPostType: request.listingPostType,
         listingCoverPath: request.listingCoverPath,
         partnerId: request.sellerId,
         partnerName: request.sellerName,

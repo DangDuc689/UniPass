@@ -1,7 +1,16 @@
 import '../../explore/logic/explore_formatters.dart';
+import '../models/chat_models.dart';
 
-/// Định dạng giá tiền Việt dùng lại từ màn Khám phá.
-String formatChatPrice(int amount) => formatVnd(amount);
+/// Định dạng giá tiền Việt dùng lại từ màn Khám phá; tin bán giá 0 hiện "Miễn phí".
+String formatChatPrice(
+  int amount, {
+  ChatPostType postType = ChatPostType.sell,
+}) {
+  if (postType == ChatPostType.sell && amount == 0) {
+    return 'Miễn phí';
+  }
+  return formatVnd(amount);
+}
 
 /// Kiểm tra hai thời điểm có nằm trong cùng một ngày theo giờ địa phương.
 bool isSameCalendarDay(DateTime a, DateTime b) {
