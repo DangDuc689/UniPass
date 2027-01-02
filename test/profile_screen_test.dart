@@ -66,7 +66,6 @@ void main() {
         home: Scaffold(
           body: ProfileScreen(
             service: profiles,
-            onTab: (tab) => selected = tab,
             onSignOut: () => selected = -1,
             onEditing: (_) {},
           ),
@@ -228,7 +227,7 @@ void main() {
     },
   );
 
-  testWidgets('Lỗi tải, thử lại, hồ sơ thiếu trường, chuyển tab và đăng xuất', (
+  testWidgets('Thử lại, hồ sơ thiếu trường, không lặp tab và đăng xuất', (
     t,
   ) async {
     profiles.offline = true;
@@ -250,10 +249,8 @@ void main() {
     );
     expect(find.text('Chưa cập nhật trường'), findsOneWidget);
     expect(find.text('test@example.com'), findsOneWidget);
-    await tap(t, 'Tin của tôi');
-    expect(selected, 1);
-    await tap(t, 'Tin nhắn');
-    expect(selected, 2);
+    expect(find.text('Tin của tôi'), findsNothing);
+    expect(find.text('Tin nhắn'), findsNothing);
     await tap(t, 'Đăng xuất');
     expect(selected, -1);
   });
